@@ -165,6 +165,12 @@ Before relying on the installation: create a test account and transaction with a
 
 ## Optional bank statement import
 
+In **Review Imports**, failed imports offer **Retry** beside **Clear status**.
+Retry uses originals retained by OCR Processor and reruns failed files; successful
+files and saved drafts are preserved. Failed batches remain unacknowledged until
+retried successfully. Retained files expire after 24 hours or on an OCR Processor
+restart, after which users must upload again. Update both services to enable retry.
+
 Run [OCR Processor](https://github.com/Jonathan-Paul-Wood/ocr-processor) independently and configure its OCR tools and SystemOne/Kev connection (`SYSTEMONE_IP`, `SYSTEMONE_PORT`, `SYSTEMONE_MODEL`, and any `SYSTEMONE_API_KEY`). No `LLM_*` configuration is required for transaction imports. In **Settings → OCR Processor**, an administrator saves the backend-reachable service URL and optional bearer token, then uses **Test connection**. The standard processor requires its `OCR_API_KEY` as the token. Leave the token input blank to keep a saved token; use the clear checkbox to remove it. **Disconnect** clears both the URL and token.
 
 For host processes, a typical URL is `http://127.0.0.1:8081`. For separate Docker Compose projects, attach Hoard Counter's `api` and the processor to an explicit shared Docker network, then use `http://processor:8081` (or the processor's network alias). `localhost` inside the API container refers to that container. No OCR container or model is installed by Hoard Counter.

@@ -165,9 +165,63 @@ def clear_job(identity):
         raise ApiError('Import not found.', 404)
     if record.data['state'] not in ('completed', 'failed', 'cancelled'):
         raise ApiError('Only finished imports can be cleared.', 409)
+    if record.data['state'] != 'cancelled' and record.data.get('lease_until', 0) > time.time():
+        raise ApiError('Import is being retried. Wait for the request to finish.', 409)
     db.session.delete(record)
     db.session.commit()
     return jsonify(cleared=True)
+
+
+@bp.post('/transactions/import/jobs/<identity>/retry')
+@login_required
+def retry_job(identity):
+    identity = identifier(identity)
+    settings = configuration()
+    lease = str(uuid4())
+    with collector_write():
+        record = db.session.get(Record, identity)
+        if record is None or record.kind != 'ocr_import_job':
+            raise ApiError('Import not found.', 404)
+        original = deepcopy(record.data)
+        if original.get('lease_until', 0) > time.time():
+            raise ApiError('Import is already being retried.', 409)
+        if original['state'] != 'failed' and not (original['state'] == 'completed' and any(
+                file.get('state') == 'failed' for file in original['files'])):
+            raise ApiError('Only failed imports can be retried.', 409)
+        record.data = {**original, 'lease': lease, 'lease_until': time.time() + 90}
+    settings['ocr_url'] = original['endpoint']
+    try:
+        response = processor_call(settings, '/v1/transaction-jobs/' + original['upstream_id'] + '/retry',
+                                  b'{}', 'application/json', timeout=60)
+        if response.get('service_instance_id') != original['instance']:
+            raise ApiError('OCR Processor restarted. Upload the files again.', 409)
+        # A retry may replace failed run IDs, but must reference the same documents.
+        expected = {**original, 'files': deepcopy(original['files'])}
+        jobs = response.get('jobs')
+        if not isinstance(jobs, list) or len(jobs) != len(expected['files']):
+            raise ApiError('OCR Processor returned invalid retry references.', 502)
+        for old, new in zip(expected['files'], jobs):
+            if not isinstance(new, dict):
+                raise ApiError('OCR Processor returned invalid retry references.', 502)
+            old['run_id'] = identifier(new.get('run_id'))
+        validated_status(response, expected)
+    except Exception as exc:
+        with collector_write():
+            record = db.session.get(Record, identity)
+            if record and record.data.get('lease') == lease:
+                record.data = original
+        if isinstance(exc, ApiError) and (exc.details or {}).get('processor_http_status') == 404:
+            raise ApiError('Retry files are no longer available at OCR Processor. Upload the files again.',
+                           409, 'ocr_retry_unavailable', details=exc.details) from None
+        raise
+    with collector_write():
+        record = db.session.get(Record, identity)
+        if record is None or record.data.get('lease') != lease:
+            raise ApiError('Import changed while retrying. Reload Review Imports.', 409)
+        record.data = {**original, 'state': 'processing', 'files': response['jobs'], 'error': None,
+                       'warnings': [], 'accepted_at': time.time(), 'next_check': time.time() + 1,
+                       'poll_exponent': 0, 'lease_until': 0}
+    return jsonify(public_job(record)), 202
 
 
 def check_revision(item, row):
@@ -326,7 +380,9 @@ def collect_one(now=None):
                 try:
                     with db.session.begin_nested():
                         warnings = ingest(job, response)
-                    update.update(state='ack_pending', warnings=warnings)
+                    # Keep failed originals at OCR so an explicit retry can use them.
+                    failed = any(file.get('state') == 'failed' for file in response['jobs'])
+                    update.update(state='failed' if failed else 'ack_pending', warnings=warnings)
                 except (ApiError, ValueError, KeyError, TypeError):
                     update.update(state='failed', error='OCR result validation failed; no partial result was saved.')
         exponent = min(7, update.get('poll_exponent', 0) + 1)

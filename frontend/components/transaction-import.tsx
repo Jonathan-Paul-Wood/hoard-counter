@@ -301,6 +301,19 @@ export function TransactionImport({
       setBusy(false);
     }
   }
+  async function retryJob(id: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/transactions/import/jobs/${id}/retry`, { method: "POST" });
+      await loadReview();
+      refresh();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   function removeDraft(id: string) {
     hidden.current.add(id);
     setRows((current) => current.filter((row) => row.id !== id));
@@ -424,6 +437,17 @@ export function TransactionImport({
                   onClick={() => void clearJob(job.id)}
                 >
                   Clear status
+                </Button>
+              )}
+              {(job.state === "failed" ||
+                (job.state === "completed" &&
+                  job.files.some((file) => file.state === "failed"))) && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => void retryJob(job.id)}
+                >
+                  Retry
                 </Button>
               )}
             </section>

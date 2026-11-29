@@ -28,10 +28,22 @@ def jobs(configured, monkeypatch):
             import hashlib
             files = [dict(job_id=hashlib.sha256(b'Date,Amount\n2026-11-15,12.50\n').hexdigest(), run_id=state['run'], filename='rows.csv',
                           state='running', status='processing_file', completed=0, total=1)]
+            if state.get('two_files'):
+                files.append({**files[0], 'job_id': hashlib.sha256(b'Date,Amount\n2026-11-16,25.00\n').hexdigest(),
+                              'run_id': str(uuid4()), 'filename': 'other.csv'})
             state['submissions'][identity] = files
             return dict(submission_id=identity, service_instance_id=state['instance'], jobs=files)
         identity = path.split('/')[3]
         files = state['submissions'][identity]
+        if path.endswith('/retry'):
+            assert not db.session().in_transaction(), 'Retry must not hold a database transaction during network I/O'
+            if state.get('retry_error'):
+                raise ApiError('Import expired. Upload again.', 502, details={'processor_http_status': 404})
+            files = [{**file, 'run_id': str(uuid4()), 'state': 'queued', 'status': 'processing_file',
+                      'completed': 0, 'total': None, 'error': None} if file.get('state') == 'failed' else file for file in files]
+            state['submissions'][identity] = files
+            state.update(file_failed=False, partial_failed=False, ready=False)
+            return dict(submission_id=identity, service_instance_id=state['instance'], jobs=files, ready=False)
         if path.endswith('/ack'):
             assert db.session.scalar(db.select(db.func.count()).select_from(PendingTransaction)) is not None
             db.session.rollback()
@@ -45,12 +57,16 @@ def jobs(configured, monkeypatch):
             result = dict(pages=[dict(document=1, page=1)], warnings=[], data=dict(transactions=[extracted(account, category_id=category)]))
             if state.get('bad'):
                 result['data']['transactions'][0]['document'] = 2
-            response['files'] = [dict(job_id=files[0]['job_id'], run_id=files[0]['run_id'], result=result, error=None)]
-            if state.get('file_failed'):
+            response['files'] = [dict(job_id=file['job_id'], run_id=file['run_id'], result=result, error=None) for file in files]
+            response['jobs'] = [{**file, 'state': 'succeeded', 'status': 'completed', 'error': None} for file in files]
+            if state.get('file_failed') or state.get('partial_failed'):
                 error = dict(message='Extraction failed', details=dict(provider_http_status=422,
                     provider_request_id='kev-request-123', provider_response={'detail': 'state exceeds token limit'}))
-                response['jobs'] = [{**file, 'state': 'failed', 'status': 'identifying_accounts', 'error': error} for file in files]
-                response['files'][0].update(result=None, error=error)
+                for index, file in enumerate(files):
+                    if state.get('file_failed') or index == len(files) - 1:
+                        response['jobs'][index].update(state='failed', status='identifying_accounts', error=error)
+                        response['files'][index].update(result=None, error=error)
+            state['submissions'][identity] = response['jobs']
         return response
     monkeypatch.setattr(imports, 'processor_call', call)
     # capabilities_for belongs to the synchronous module.
@@ -166,12 +182,11 @@ def test_clear_failed_import_removes_persisted_job(jobs, file_failed):
     state.update(ready=True, bad=not file_failed, file_failed=file_failed)
     collect(app, identity)
     if file_failed:
-        collect(app, identity)
         details = review(client)['jobs'][0]['files'][0]['error']['details']
         assert details['provider_http_status'] == 422
         assert details['provider_request_id'] == 'kev-request-123'
         assert details['provider_response'] == {'detail': 'state exceeds token limit'}
-    assert review(client)['jobs'][0]['state'] == ('completed' if file_failed else 'failed')
+    assert review(client)['jobs'][0]['state'] == 'failed'
     assert review(client)['rows'] == []
     response = member.delete(f'/api/v1/transactions/import/jobs/{identity}', headers=mh)
     assert response.status_code == 200, response.json
@@ -183,6 +198,71 @@ def test_clear_failed_import_removes_persisted_job(jobs, file_failed):
         assert not imports.collect_one()
     # Failed files have no ingestion receipt preventing a retry.
     submit(client, headers)
+
+
+def test_failed_import_can_retry_without_uploading_again(jobs):
+    (app, client, headers, member, mh, _), state = jobs
+    identity = submit(client, headers)
+    state.update(ready=True, file_failed=True)
+    collect(app, identity)
+    failed = review(client)['jobs'][0]
+    assert failed['state'] == 'failed'
+    assert not any(path.endswith('/ack') for path in state['calls'])
+    response = member.post(f'/api/v1/transactions/import/jobs/{identity}/retry', headers=mh)
+    assert response.status_code == 202, response.json
+    assert response.json['id'] == identity
+    assert response.json['state'] == 'processing'
+    assert response.json['files'][0]['run_id'] != failed['files'][0]['run_id']
+    assert response.json['files'][0]['filename'] == 'rows.csv'
+    assert review(client)['rows'] == []
+    assert client.post(f'/api/v1/transactions/import/jobs/{identity}/retry', headers=headers).status_code == 409
+    state['ready'] = True
+    collect(app, identity)
+    assert len(review(client)['rows']) == 1
+    collect(app, identity)
+    assert review(client)['jobs'][0]['state'] == 'completed'
+    assert len(review(client)['rows']) == 1
+
+
+def test_failed_retry_preserves_status_and_diagnostics(jobs):
+    (app, client, headers, _, _, _), state = jobs
+    identity = submit(client, headers)
+    state.update(ready=True, file_failed=True)
+    collect(app, identity)
+    before = review(client)['jobs'][0]
+    state['retry_error'] = True
+    response = client.post(f'/api/v1/transactions/import/jobs/{identity}/retry', headers=headers)
+    assert response.status_code == 409
+    assert 'Upload the files again' in response.json['error']['message']
+    assert review(client)['jobs'][0] == before
+    state['retry_error'] = False
+    assert client.post(f'/api/v1/transactions/import/jobs/{identity}/retry', headers=headers).status_code == 202
+
+
+def test_retry_preserves_successful_files_and_edited_drafts(jobs):
+    (app, client, headers, _, _, _), state = jobs
+    state['two_files'] = True
+    response = client.post('/api/v1/transactions/import/jobs', headers=headers, data={'documents': [
+        (io.BytesIO(b'Date,Amount\n2026-11-15,12.50\n'), 'rows.csv'),
+        (io.BytesIO(b'Date,Amount\n2026-11-16,25.00\n'), 'other.csv')]})
+    assert response.status_code == 202, response.json
+    identity = response.json['id']
+    state.update(ready=True, partial_failed=True)
+    collect(app, identity)
+    row, = review(client)['rows']
+    row['transaction']['description'] = 'Reviewed purchase'
+    assert save(client, headers, [row]).status_code == 200
+    before = review(client)
+    response = client.post(f'/api/v1/transactions/import/jobs/{identity}/retry', headers=headers)
+    assert response.status_code == 202, response.json
+    assert response.json['files'][0]['run_id'] == before['jobs'][0]['files'][0]['run_id']
+    state['ready'] = True
+    collect(app, identity)
+    rows = review(client)['rows']
+    assert len(rows) == 2
+    original = next(item for item in rows if item['id'] == row['id'])
+    assert original['transaction']['description'] == 'Reviewed purchase'
+    assert original['revision'] == before['rows'][0]['revision']
 
 
 def test_clear_completed_job_preserves_drafts_and_ingestion_receipts(jobs):

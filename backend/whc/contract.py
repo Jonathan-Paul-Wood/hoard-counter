@@ -234,6 +234,7 @@ def specification():
     paths['/transactions/import/jobs'] = {'post': submission}
     paths['/transactions/import/jobs/{id}'] = {'parameters': [id_parameter], 'delete': operation('Delete a finished import job record', obj({'cleared': {'type': 'boolean'}}, ['cleared']), method='delete')}
     paths['/transactions/import/jobs/{id}/cancel'] = {'parameters': [id_parameter], 'post': operation('Stop checks for a delayed import', ref('ImportJob'), method='post')}
+    paths['/transactions/import/jobs/{id}/retry'] = {'parameters': [id_parameter], 'post': operation('Retry failed import files', ref('ImportJob'), method='post', status='202')}
     paths['/transactions/import/summary'] = {'get': operation('Read household import badge and job progress', ref('ImportSummary'))}
     paths['/transactions/import/review'] = {'get': operation('Read household pending transactions', ref('PendingReview'))}
     paths['/transactions/import/review/save'] = {'post': operation('Save drafts, accept transactions, or delete pending rows atomically', ref('StatementImportResult'), ref('PendingSave'), 'post')}
