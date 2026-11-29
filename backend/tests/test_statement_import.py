@@ -127,6 +127,31 @@ def test_rules_only_apply_before_user_review(configured, monkeypatch):
         assert [r for r in list_records('transaction') if not r.data.get('system')][0].data['category_id'] is None
 
 
+@pytest.mark.parametrize('select_tag', [False, True])
+def test_import_leaves_rule_tags_for_manual_review(configured, monkeypatch, select_tag):
+    app, client, headers, _, _, (account, _, category) = configured
+    with app.app_context():
+        tag = save_record('tag', dict(name='Shopping'), None).id
+        save_record('rule', dict(name='Store purchases', enabled=True, priority=1,
+            conditions=[dict(field='description', operator='contains', value='Store')],
+            actions=dict(category_id=category, tag_ids=[tag])), None)
+        db.session.commit()
+    stub(monkeypatch, [extracted(account)])
+    response = preview(client, headers)
+    assert response.status_code == 200, response.json
+    result = response.json
+    transaction = result['rows'][0]['transaction']
+    assert transaction['category_id'] == category
+    assert transaction['tag_ids'] == []
+    if select_tag:
+        transaction['tag_ids'] = [tag]
+    assert approve(client, headers, result).status_code == 200
+    with app.app_context():
+        saved = [r for r in list_records('transaction') if not r.data.get('system')]
+        assert len(saved) == 1
+        assert saved[0].data['tag_ids'] == ([tag] if select_tag else [])
+
+
 def test_csv_systemone_contract_and_full_context(configured, monkeypatch):
     from werkzeug.test import EnvironBuilder
     from werkzeug.wrappers import Request

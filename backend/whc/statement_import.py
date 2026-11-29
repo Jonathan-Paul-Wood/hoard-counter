@@ -425,6 +425,8 @@ def build_preview(result, names, accounts, categories):
                 _link_subscription(transaction, None)
         except (ApiError, ValueError, TypeError, KeyError):
             pass
+        # Import tags are chosen explicitly during review, including when rules match.
+        transaction['tag_ids'] = []
         rows.append(dict(id=str(uuid4()), transaction=transaction,
             sources=[dict(filename=names[document - 1], document=document, page=page)],
             warnings=[item['review_notes']] if item['review_notes'] else [], errors=row_errors(transaction)))

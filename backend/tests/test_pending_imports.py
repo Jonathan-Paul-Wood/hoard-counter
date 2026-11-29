@@ -47,8 +47,10 @@ def jobs(configured, monkeypatch):
                 result['data']['transactions'][0]['document'] = 2
             response['files'] = [dict(job_id=files[0]['job_id'], run_id=files[0]['run_id'], result=result, error=None)]
             if state.get('file_failed'):
-                response['jobs'] = [{**file, 'state': 'failed', 'status': 'completed'} for file in files]
-                response['files'][0].update(result=None, error=dict(message='Extraction failed'))
+                error = dict(message='Extraction failed', details=dict(provider_http_status=422,
+                    provider_request_id='kev-request-123', provider_response={'detail': 'state exceeds token limit'}))
+                response['jobs'] = [{**file, 'state': 'failed', 'status': 'identifying_accounts', 'error': error} for file in files]
+                response['files'][0].update(result=None, error=error)
         return response
     monkeypatch.setattr(imports, 'processor_call', call)
     # capabilities_for belongs to the synchronous module.
@@ -165,6 +167,10 @@ def test_clear_failed_import_removes_persisted_job(jobs, file_failed):
     collect(app, identity)
     if file_failed:
         collect(app, identity)
+        details = review(client)['jobs'][0]['files'][0]['error']['details']
+        assert details['provider_http_status'] == 422
+        assert details['provider_request_id'] == 'kev-request-123'
+        assert details['provider_response'] == {'detail': 'state exceeds token limit'}
     assert review(client)['jobs'][0]['state'] == ('completed' if file_failed else 'failed')
     assert review(client)['rows'] == []
     response = member.delete(f'/api/v1/transactions/import/jobs/{identity}', headers=mh)

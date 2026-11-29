@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileUp, Undo2 } from "lucide-react";
 import { api, ApiError, Entity, errorMessage } from "@/lib/api";
+import { createOperationId } from "@/lib/operation-id";
 import type {
   StatementPreview,
   StatementRow,
@@ -236,7 +237,7 @@ export function TransactionImport({
       }
       const body = JSON.stringify({ rows: changes, deleted });
       if (!saveRequest.current || saveRequest.current.body !== body)
-        saveRequest.current = { body, operationId: crypto.randomUUID() };
+        saveRequest.current = { body, operationId: createOperationId() };
       const result = await api<StatementImportResult>(
         "/transactions/import/review/save",
         {
@@ -254,11 +255,11 @@ export function TransactionImport({
           : "Pending changes saved.",
       );
       saveRequest.current = null;
-      await loadReview(true);
       setUndo([]);
       setDirty(false);
       setAcknowledged(false);
       refresh();
+      onClose();
     } catch (e) {
       setError(errorMessage(e));
       if (e instanceof ApiError && e.details?.error?.details?.rows) {
