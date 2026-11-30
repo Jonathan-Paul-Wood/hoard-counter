@@ -69,6 +69,7 @@ export function TransactionImport({
   const { accounts, categories, tags, subscriptions, meta, notify, refresh } =
     useApp();
   const [files, setFiles] = useState<File[]>([]);
+  const [accountId, setAccountId] = useState("");
   const [preview, setPreview] = useState<StatementPreview | null>(null);
   const [rows, setRowsInternal] = useState<StatementRow[]>([]);
   const [jobs, setJobs] = useState<ImportJob[]>([]);
@@ -200,6 +201,7 @@ export function TransactionImport({
     try {
       const body = new FormData();
       files.forEach((file) => body.append("documents", file));
+      if (accountId) body.append("account_id", accountId);
       const result = await api<{ already_received?: boolean }>(
         "/transactions/import/jobs",
         { method: "POST", body },
@@ -454,6 +456,25 @@ export function TransactionImport({
           ))}
         {!reviewing ? (
           <form onSubmit={analyze}>
+            <Field
+              label="Account (optional)"
+              hint="Assign every uploaded document to this account and skip automatic account identification."
+            >
+              <select
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                disabled={busy}
+              >
+                <option value="">Identify automatically</option>
+                {accounts
+                  .filter((account: Entity) => financialIds.has(account.id))
+                  .map((account: Entity) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name}
+                    </option>
+                  ))}
+              </select>
+            </Field>
             <Field
               label="Statements, transaction lists or receipts"
               hint="PDF, CSV, PNG, JPEG, TIFF or WebP. Up to five files and 20 MiB including account/category/rule context; processor limits may be lower."

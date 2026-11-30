@@ -224,7 +224,7 @@ def specification():
     paths['/subscriptions/{id}/occurrences'] = {'parameters': [id_parameter], 'get': occurrences}
     paths['/ocr/test'] = {'post': operation('Test saved OCR Processor connection (administrator)', ref('OcrCapabilities'), method='post')}
     preview = operation('Analyze bank statements without saving transactions', ref('StatementPreview'), method='post')
-    preview['requestBody'] = {'required': True, 'content': {'multipart/form-data': {'schema': obj({'documents': {'type': 'array', 'items': string(format='binary'), 'minItems': 1, 'maxItems': 5}}, ['documents'])}}}
+    preview['requestBody'] = {'required': True, 'content': {'multipart/form-data': {'schema': obj({'documents': {'type': 'array', 'items': string(format='binary'), 'minItems': 1, 'maxItems': 5}, 'account_id': string(description='Optional financial account assigned to all documents; skips automatic account identification.')}, ['documents'])}}}
     paths['/transactions/import/preview'] = {'post': preview}
     paths['/transactions/import/commit'] = {'post': operation('Apply approved statement creations and transfer updates atomically', ref('StatementImportResult'), ref('StatementApproval'), 'post')}
     submission = deepcopy(preview)

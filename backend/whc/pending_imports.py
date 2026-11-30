@@ -15,7 +15,7 @@ from .backup import mutation_lock
 from .ledger import list_records, add_audit
 from .models import db, Record, PendingTransaction, utcnow
 from .statement_import import (configuration, capabilities_for, multipart, processor_call, extraction_schema,
-    valid_csv, build_preview, annotate, apply_approval, row_errors, FIELDS, MAX_UPLOAD)
+    valid_csv, build_preview, annotate, apply_approval, row_errors, selected_account, FIELDS, MAX_UPLOAD)
 from .files import safe_filename
 from .validation import ApiError, currency_definitions, identifier
 
@@ -60,7 +60,7 @@ def validated_status(response, expected):
 @bp.post('/transactions/import/jobs')
 @login_required
 def submit():
-    settings, context = configuration(), import_context()
+    settings, context = configuration(), selected_account(import_context())
     if len(json.dumps(context)) > 64000 or len(context['accounts']) > 254 or len(context['categories']) > 254:
         raise ApiError('Account/category/rule context exceeds the processor limit.', 413)
     actor = g.user.id

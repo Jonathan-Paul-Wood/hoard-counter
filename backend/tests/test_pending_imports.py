@@ -383,3 +383,45 @@ def test_mixed_accept_and_delete_rolls_back_on_invalid_acceptance(jobs):
     response = save(client, headers, [original], [dict(id=other['id'], revision=other['revision'])])
     assert response.status_code == 400
     assert len(review(client)['rows']) == 2
+
+
+def test_upload_selected_account_is_forwarded_for_all_documents(jobs, monkeypatch):
+    (app, client, headers, member, mh, (account, other, category)), state = jobs
+    original = imports.processor_call
+    contexts = []
+    def call(settings, path, body=None, content_type=None, **kwargs):
+        if path == '/v1/transaction-jobs':
+            from werkzeug.formparser import parse_form_data
+            _, form, files = parse_form_data({'REQUEST_METHOD': 'POST', 'CONTENT_TYPE': content_type,
+                'CONTENT_LENGTH': str(len(body)), 'wsgi.input': io.BytesIO(body)})
+            import json
+            contexts.append(json.loads(form['context']))
+            import hashlib
+            response = original(settings, path, body, content_type, **kwargs)
+            response['jobs'] = [dict(job_id=hashlib.sha256(file.read()).hexdigest(), run_id=str(uuid4()))
+                                for file in files.getlist('documents')]
+            return response
+        return original(settings, path, body, content_type, **kwargs)
+    monkeypatch.setattr(imports, 'processor_call', call)
+    response = client.post('/api/v1/transactions/import/jobs', headers=headers, data={
+        'account_id': account, 'documents': [(io.BytesIO(b'%PDF-first'), 'first.pdf'),
+                                            (io.BytesIO(b'%PDF-second'), 'second.pdf')]})
+    assert response.status_code == 202, response.json
+    assert contexts[0]['account_id'] == account
+    assert {item['id'] for item in contexts[0]['accounts']} >= {account, other}
+    response = client.post('/api/v1/transactions/import/jobs', headers=headers, data={
+        'account_id': other, 'documents': (io.BytesIO(b'%PDF-first'), 'first.pdf')})
+    assert response.status_code == 202, response.json
+    assert contexts[1]['account_id'] == other
+
+
+def test_upload_rejects_unknown_and_system_accounts(jobs):
+    (app, client, headers, member, mh, _), state = jobs
+    from whc.ledger import system_id
+    with app.app_context():
+        expense = system_id('expense')
+    for account_id in (str(uuid4()), expense):
+        response = client.post('/api/v1/transactions/import/jobs', headers=headers, data={
+            'account_id': account_id, 'documents': (io.BytesIO(b'%PDF-test'), 'test.pdf')})
+        assert response.status_code == 400, response.json
+    assert state['calls'] == []

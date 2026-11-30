@@ -13096,6 +13096,10 @@
                     },
                     "minItems": 1,
                     "maxItems": 5
+                  },
+                  "account_id": {
+                    "type": "string",
+                    "description": "Optional financial account assigned to all documents; skips automatic account identification."
                   }
                 },
                 "required": [
@@ -13382,6 +13386,10 @@
                     },
                     "minItems": 1,
                     "maxItems": 5
+                  },
+                  "account_id": {
+                    "type": "string",
+                    "description": "Optional financial account assigned to all documents; skips automatic account identification."
                   }
                 },
                 "required": [

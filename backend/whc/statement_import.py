@@ -173,7 +173,17 @@ def extraction_schema():
                 'additionalProperties': False, 'properties': properties, 'required': list(properties)}}}}
 
 
-def multipart(files, context, manifest=None):
+def selected_account(context):
+    account_id = request.form.get('account_id', '')
+    if account_id:
+        account = next((item for item in context['accounts'] if item['id'] == account_id), None)
+        if account is None or account.get('account_class') not in ('asset', 'liability'):
+            raise ApiError('Choose a financial account for these documents.')
+        context['account_id'] = account_id
+    return context
+
+
+def multipart(files, context, manifest=None, filenames=None):
     boundary = 'hoard-' + uuid4().hex
     chunks = []
     fields = [('context', json.dumps(context)), ('output_format', json.dumps(extraction_schema()))]
@@ -182,7 +192,9 @@ def multipart(files, context, manifest=None):
     for name, value in fields:
         chunks.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
     for index, payload in enumerate(files):
-        chunks.extend([f'--{boundary}\r\nContent-Disposition: form-data; name="documents"; filename="document-{index}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode(), payload, b'\r\n'])
+        filename = safe_filename(filenames[index], 'Document') if filenames else f'document-{index}'
+        filename = filename.replace('"', '_').replace('\\', '_').replace('\r', '_').replace('\n', '_')
+        chunks.extend([f'--{boundary}\r\nContent-Disposition: form-data; name="documents"; filename="{filename}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode(), payload, b'\r\n'])
     chunks.append(f'--{boundary}--\r\n'.encode())
     return b''.join(chunks), 'multipart/form-data; boundary=' + boundary
 
@@ -341,6 +353,7 @@ def preview():
         'currencies': [{key: value[key] for key in ('code', 'precision')} for value in currencies],
         'default_currency': 'USD',
     }
+    selected_account(context)
     if len(json.dumps(context)) > 64000 or len(accounts) > 254 or len(categories) > 254:
         raise ApiError('Account/category/rule context exceeds the processor limit. Reduce context before importing.', 413, 'ocr_context_limit')
     # No database transaction spans capability/extraction network requests.
@@ -366,7 +379,7 @@ def preview():
             raise ApiError('Choose PDF, CSV, PNG, JPEG, TIFF, or WebP documents.', 415)
         files.append(payload)
         names.append(safe_filename(upload.filename, 'Document'))
-    body, content_type = multipart(files, context)
+    body, content_type = multipart(files, context, filenames=names)
     if len(body) > max_bytes:
         raise ApiError('Documents plus account/category/rule context exceed the processor request limit.', 413)
     result = processor_call(settings, '/v1/transactions', body, content_type)
