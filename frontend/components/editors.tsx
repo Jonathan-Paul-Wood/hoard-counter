@@ -52,6 +52,8 @@ export function RecordEditor({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [currencyChoice, setCurrencyChoice] = useState("");
+  const [createAnother, setCreateAnother] = useState(false);
+  const canCreateAnother = resource === "valuations" && !record;
   const changingCurrency =
     resource === "accounts" && record && values.currency !== record.currency;
   function setField(name: string, value: any) {
@@ -105,7 +107,7 @@ export function RecordEditor({
       notify(`${title} ${record ? "updated" : "created"}.`);
       refresh();
       onSaved?.();
-      onClose();
+      if (!canCreateAnother || !createAnother) onClose();
     } catch (e) {
       setError(errorMessage(e));
       notify(errorMessage(e), "error");
@@ -207,7 +209,20 @@ export function RecordEditor({
           </Field>
         )}
         <ErrorBox error={error} />
-        <div className="modal-footer">
+        <div
+          className={`modal-footer${canCreateAnother ? " transaction-footer" : ""}`}
+        >
+          {canCreateAnother && (
+            <label className="checkbox-line transaction-create-another">
+              <input
+                type="checkbox"
+                checked={createAnother}
+                disabled={busy}
+                onChange={(e) => setCreateAnother(e.target.checked)}
+              />
+              create another valuation
+            </label>
+          )}
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
