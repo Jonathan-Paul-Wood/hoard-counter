@@ -179,11 +179,12 @@ def test_missing_fx_marks_partial_projection_and_zero_needs_no_rate(household):
     assert D(result['net_worth']) == 50
     projected = project({'date': '2027-01-01', 'assumptions': [], 'flows': []})
     assert projected['incomplete'] is True
-    assert D(projected['total']) == 50
+    assert D(projected['total']) == 0
+    assert cash.id not in {row['account_id'] for row in projected['accounts']}
 
 
 def test_projection_signed_flows_and_end_of_day_timing(household):
-    portfolio = account('Cash', '100', typ='Checking')
+    portfolio = account('Portfolio', '100', typ='Brokerage')
     result = project({'date': '2027-01-01', 'assumptions': [{'account_id': portfolio.id, 'annual_rate': '0'}],
                       'flows': [{'account_id': portfolio.id, 'date': '2026-07-01', 'amount': '-30.00'},
                                 {'account_id': portfolio.id, 'date': '2027-01-01', 'amount': '5.00'}]})

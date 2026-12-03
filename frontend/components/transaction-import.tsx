@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileUp, Undo2 } from "lucide-react";
 import { api, ApiError, Entity, errorMessage } from "@/lib/api";
+import {
+  orderReviewRows,
+  clearResolvedReviewErrors,
+  approvalRowFailures,
+  type ReviewOrder,
+} from "@/lib/import-review";
 import { createOperationId } from "@/lib/operation-id";
 import type {
   StatementPreview,
@@ -72,7 +78,28 @@ export function TransactionImport({
   const [accountId, setAccountId] = useState("");
   const [preview, setPreview] = useState<StatementPreview | null>(null);
   const [rows, setRowsInternal] = useState<StatementRow[]>([]);
+  const [order, setOrder] = useState<ReviewOrder>("date");
+  const [direction, setDirection] = useState<"asc" | "desc">("asc");
+  const rowElements = useRef(new Map<string, HTMLTableRowElement>());
+  const [focusedError, setFocusedError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<ImportJob[]>([]);
+  const [filters, setFilters] = useState({
+    search: "",
+    account: "",
+    type: "",
+    category: "",
+    start: "",
+    end: "",
+  });
+  function filterBy(field: keyof typeof filters, value: string) {
+    setFilters((current) => ({ ...current, [field]: value }));
+    setAcknowledged(false);
+    setFocusedError(null);
+    setRowsInternal((current) =>
+      current.map((row) => ({ ...row, selected: false, errors: [] })),
+    );
+    setUndo([]);
+  }
   const [dirty, setDirty] = useState(false);
   const baseline = useRef(new Map<string, StatementRow>());
   const hidden = useRef(new Set<string>());
@@ -83,7 +110,10 @@ export function TransactionImport({
   const saving = useRef(false);
   const setRows: typeof setRowsInternal = (value) => {
     setDirty(true);
-    setRowsInternal(value);
+    setRowsInternal((current) => {
+      const next = typeof value === "function" ? value(current) : value;
+      return clearResolvedReviewErrors(current, next);
+    });
   };
   const [reviewing, setReviewing] = useState(reviewOnly);
   const [undo, setUndo] = useState<StatementRow[][]>([]);
@@ -199,16 +229,41 @@ export function TransactionImport({
     setBusy(true);
     setError("");
     try {
-      const body = new FormData();
-      files.forEach((file) => body.append("documents", file));
-      if (accountId) body.append("account_id", accountId);
-      const result = await api<{ already_received?: boolean }>(
-        "/transactions/import/jobs",
-        { method: "POST", body },
+      const results = await Promise.allSettled(
+        files.map(async (file) => {
+          const body = new FormData();
+          body.append("documents", file);
+          if (accountId) body.append("account_id", accountId);
+          return api<{ already_received?: boolean }>(
+            "/transactions/import/jobs",
+            { method: "POST", body },
+          );
+        }),
       );
-      if (result.already_received)
+      const failed = results.flatMap((result, index) =>
+        result.status === "rejected"
+          ? [`${files[index].name}: ${errorMessage(result.reason)}`]
+          : [],
+      );
+      if (failed.length) {
+        setError(failed.join(" "));
+        setFiles(
+          files.filter((_, index) => results[index].status === "rejected"),
+        );
         notify(
-          "These files were already received. Existing drafts are available in Review Imports.",
+          `${results.length - failed.length} files submitted. Retry the remaining files.`,
+        );
+        refresh();
+        return;
+      }
+      if (
+        results.some(
+          (result) =>
+            result.status === "fulfilled" && result.value.already_received,
+        )
+      )
+        notify(
+          "Previously received files were skipped. Existing drafts are available in Review Imports.",
         );
       setReviewing(true);
       await loadReview(true);
@@ -220,24 +275,36 @@ export function TransactionImport({
       setBusy(false);
     }
   }
-  async function approve() {
+  async function saveReview(approve: boolean) {
     saving.current = true;
     ++loadSequence.current;
     setBusy(true);
     setError("");
+    const submissionRows = approve
+      ? rows.map((row) => ({ ...row, errors: [] }))
+      : rows;
+    if (approve) {
+      setRowsInternal(submissionRows);
+      setFocusedError(null);
+    }
     try {
       const deleted = [...baseline.current.values()]
         .filter((row) => !rows.some((current) => current.id === row.id))
         .map((row) => ({ id: row.id, revision: row.revision }));
-      const changes = rows.filter(
+      const changes = submissionRows.filter(
         (row) =>
+          (approve && row.selected) ||
           JSON.stringify(row) !== JSON.stringify(baseline.current.get(row.id)),
       );
       if (!changes.length && !deleted.length) {
         setDirty(false);
         return;
       }
-      const body = JSON.stringify({ rows: changes, deleted });
+      const submitted = changes.map((row) => ({
+        ...row,
+        selected: approve && visibleIds.has(row.id) && !!row.selected,
+      }));
+      const body = JSON.stringify({ rows: submitted, deleted, approve });
       if (!saveRequest.current || saveRequest.current.body !== body)
         saveRequest.current = { body, operationId: createOperationId() };
       const result = await api<StatementImportResult>(
@@ -246,8 +313,9 @@ export function TransactionImport({
           method: "POST",
           body: JSON.stringify({
             operation_id: saveRequest.current.operationId,
-            rows: changes,
+            rows: submitted,
             deleted,
+            approve,
           }),
         },
       );
@@ -264,15 +332,26 @@ export function TransactionImport({
       onClose();
     } catch (e) {
       setError(errorMessage(e));
-      if (e instanceof ApiError && e.details?.error?.details?.rows) {
-        const conflicts = e.details.error.details.rows;
+      if (approve) {
+        const failures = approvalRowFailures(
+          e instanceof ApiError ? e.details?.error?.details : undefined,
+          errorMessage(e),
+          selected.map((row) => row.id),
+        );
+        const byId = new Map(
+          failures.map((failure) => [failure.row_id, failure]),
+        );
         setRowsInternal((current) =>
           current.map((row) => {
-            const conflict = conflicts.find(
-              (item: { row_id: string }) => item.row_id === row.id,
-            );
-            return conflict
-              ? { ...row, duplicate_ids: conflict.duplicate_ids }
+            const failure = byId.get(row.id);
+            return failure
+              ? {
+                  ...row,
+                  errors: failure.errors,
+                  ...(failure.duplicate_ids
+                    ? { duplicate_ids: failure.duplicate_ids }
+                    : {}),
+                }
               : row;
           }),
         );
@@ -357,7 +436,106 @@ export function TransactionImport({
     setRows(next);
     setError("");
   }
-  const selected = rows.filter((row) => row.selected);
+  const orderedRows = orderReviewRows(rows, order, direction, accounts);
+  const visibleRows = orderedRows.filter((row) => {
+    const tx = row.transaction;
+    const text = [
+      tx.description,
+      tx.notes,
+      tx.amount,
+      ...row.sources.map((source) => source.filename),
+      ...accounts
+        .filter((a: Entity) =>
+          [tx.source_account_id, tx.destination_account_id].includes(a.id),
+        )
+        .map((a: Entity) => a.name),
+      categories.find((c: Entity) => c.id === tx.category_id)?.name,
+      ...tags
+        .filter((tag: Entity) => tx.tag_ids?.includes(tag.id))
+        .map((tag: Entity) => tag.name),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return (
+      (!filters.search || text.includes(filters.search.toLowerCase())) &&
+      (!filters.account ||
+        [tx.source_account_id, tx.destination_account_id].includes(
+          filters.account,
+        )) &&
+      (!filters.type || tx.type === filters.type) &&
+      (!filters.category ||
+        (filters.category === "none"
+          ? !tx.category_id
+          : tx.category_id === filters.category)) &&
+      (!filters.start || tx.date >= filters.start) &&
+      (!filters.end || tx.date <= filters.end)
+    );
+  });
+  const erroredRows = orderedRows.filter((row) => row.errors?.length);
+  function nextError() {
+    if (!erroredRows.length) return;
+    const index = erroredRows.findIndex((row) => row.id === focusedError);
+    const next = erroredRows[(index + 1) % erroredRows.length];
+    if (!visibleRows.some((row) => row.id === next.id))
+      setFilters({
+        search: "",
+        account: "",
+        type: "",
+        category: "",
+        start: "",
+        end: "",
+      });
+    setFocusedError(next.id);
+    // Also scroll when cycling back to the same, sole error.
+    rowElements.current
+      .get(next.id)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    rowElements.current.get(next.id)?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    if (!focusedError) return;
+    const element = rowElements.current.get(focusedError);
+    element?.scrollIntoView({ behavior: "smooth", block: "center" });
+    element?.focus({ preventScroll: true });
+  }, [focusedError, filters, order, direction]);
+  const visibleIds = new Set(visibleRows.map((row) => row.id));
+  const selected = visibleRows.filter((row) => row.selected);
+  async function runRules() {
+    setBusy(true);
+    setError("");
+    saving.current = true;
+    ++loadSequence.current;
+    try {
+      const result = await api<{ transactions: StatementTransaction[] }>(
+        "/rules/apply-drafts",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            transactions: visibleRows.map((row) => row.transaction),
+          }),
+        },
+      );
+      const updates = new Map(
+        visibleRows.map((row, index) => [row.id, result.transactions[index]]),
+      );
+      setRows((current) =>
+        current.map((row) =>
+          updates.has(row.id)
+            ? { ...row, transaction: updates.get(row.id)!, errors: [] }
+            : row,
+        ),
+      );
+      setAcknowledged(false);
+      notify(
+        `Rules applied to ${visibleRows.length} drafts. Save Draft or Approve to save changes.`,
+      );
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
   const updateCount = selected.filter(
     (row) => row.existing_transaction_id,
   ).length;
@@ -371,7 +549,7 @@ export function TransactionImport({
       title={reviewing ? "Review Imports" : "Import Transactions"}
       subtitle={
         reviewing
-          ? "Edit drafts, mark accepted transactions, then save. Closing this window does not stop imports."
+          ? "Edit drafts, save progress, or approve selected transactions. Closing discards unsaved edits."
           : "Upload statements, CSV lists or receipts for background processing."
       }
       onClose={close}
@@ -477,7 +655,7 @@ export function TransactionImport({
             </Field>
             <Field
               label="Statements, transaction lists or receipts"
-              hint="PDF, CSV, PNG, JPEG, TIFF or WebP. Up to five files and 20 MiB including account/category/rule context; processor limits may be lower."
+              hint="PDF, CSV, PNG, JPEG, TIFF or WebP. Up to five files, each submitted as a separate job. Limit: 20 MiB per file including context; processor limits may be lower."
             >
               <input
                 type="file"
@@ -527,7 +705,8 @@ export function TransactionImport({
           <>
             <p className="notice">
               Review dates, amounts, accounts, and categories before accepting.
-              Drafts stay pending unless marked Accepted when saved. Deletions
+              Save Draft keeps transactions pending. Approve moves selected
+              transactions to the ledger and saves other draft edits. Deletions
               take effect when saved. Transfer suggestions require explicit
               combination. Matching a saved transaction updates it into a
               transfer when approved.
@@ -556,11 +735,130 @@ export function TransactionImport({
               </Button>
             )}
             <fieldset disabled={busy} className="import-fieldset">
+              <div className="form-grid">
+                <Field label="Search drafts">
+                  <input
+                    value={filters.search}
+                    onChange={(e) => filterBy("search", e.target.value)}
+                    placeholder="Description, notes, amount, source..."
+                  />
+                </Field>
+                <Field label="Filter account">
+                  <select
+                    value={filters.account}
+                    onChange={(e) => filterBy("account", e.target.value)}
+                  >
+                    <option value="">All accounts</option>
+                    {accounts.map((a: Entity) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Filter type">
+                  <select
+                    value={filters.type}
+                    onChange={(e) => filterBy("type", e.target.value)}
+                  >
+                    <option value="">All types</option>
+                    {["Income", "Expense", "Transfer"].map((type) => (
+                      <option key={type}>{type}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Filter category">
+                  <select
+                    value={filters.category}
+                    onChange={(e) => filterBy("category", e.target.value)}
+                  >
+                    <option value="">All categories</option>
+                    <option value="none">Uncategorized</option>
+                    {categories.map((c: Entity) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="From date">
+                  <input
+                    type="date"
+                    value={filters.start}
+                    onChange={(e) => filterBy("start", e.target.value)}
+                  />
+                </Field>
+                <Field label="Through date">
+                  <input
+                    type="date"
+                    value={filters.end}
+                    onChange={(e) => filterBy("end", e.target.value)}
+                  />
+                </Field>
+              </div>
+              <div className="form-grid">
+                <Field label="Order by">
+                  <select
+                    value={order}
+                    onChange={(e) => setOrder(e.target.value as ReviewOrder)}
+                  >
+                    <option value="date">Date</option>
+                    <option value="account">Account</option>
+                    <option value="upload-file">Upload file</option>
+                  </select>
+                </Field>
+                <Field label="Order direction">
+                  <select
+                    value={direction}
+                    onChange={(e) =>
+                      setDirection(e.target.value as "asc" | "desc")
+                    }
+                  >
+                    <option value="asc">Ascending</option>
+                    <option value="desc">Descending</option>
+                  </select>
+                </Field>
+              </div>
+              <div className="import-review-actions">
+                <Button
+                  variant="secondary"
+                  disabled={!visibleRows.length}
+                  onClick={() => {
+                    const select = !visibleRows.every((row) => row.selected);
+                    setRows((current) =>
+                      current.map((row) =>
+                        visibleIds.has(row.id)
+                          ? { ...row, selected: select }
+                          : { ...row, selected: false },
+                      ),
+                    );
+                    setAcknowledged(false);
+                  }}
+                >
+                  {visibleRows.length > 0 &&
+                  visibleRows.every((row) => row.selected)
+                    ? "Deselect all"
+                    : "Select all"}
+                </Button>
+                <span>
+                  {visibleRows.length} of {rows.length} drafts
+                </span>
+                <Button
+                  variant="secondary"
+                  disabled={!visibleRows.length}
+                  onClick={runRules}
+                >
+                  Run rules
+                </Button>
+              </div>
+              {!!rows.length && !visibleRows.length && (
+                <p>No drafts match these filters.</p>
+              )}
               <div className="statement-preview-scroll">
                 <table className="statement-preview">
                   <thead>
                     <tr>
-                      <th>Accepted</th>
+                      <th>Approve</th>
                       <th>Date / description</th>
                       <th>Type / accounts</th>
                       <th>Amounts / currencies</th>
@@ -569,7 +867,8 @@ export function TransactionImport({
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row, index) => {
+                    {visibleRows.map((row) => {
+                      const index = rows.indexOf(row);
                       const t = row.transaction;
                       const input = (
                         field: keyof StatementTransaction,
@@ -614,6 +913,13 @@ export function TransactionImport({
                       return (
                         <tr
                           key={row.id}
+                          ref={(element) => {
+                            if (element)
+                              rowElements.current.set(row.id, element);
+                            else rowElements.current.delete(row.id);
+                          }}
+                          tabIndex={-1}
+                          aria-label={`Transaction row ${index + 1}${row.errors?.length ? ", has errors" : ""}`}
                           className={
                             row.errors?.length ? "import-row-error" : ""
                           }
@@ -621,7 +927,7 @@ export function TransactionImport({
                           <td>
                             <input
                               type="checkbox"
-                              aria-label={`Accepted row ${index + 1}`}
+                              aria-label={`Approve row ${index + 1}`}
                               checked={!!row.selected}
                               onChange={(e) =>
                                 setRows(
@@ -742,30 +1048,30 @@ export function TransactionImport({
                                 ))}
                               </select>
                             </label>
-                            <label className="field">
-                              <span>Tags</span>
-                              <select
-                                multiple
-                                aria-label={`Tags row ${index + 1}`}
-                                value={t.tag_ids || []}
-                                onChange={(e) =>
-                                  change(
-                                    row.id,
-                                    "tag_ids",
-                                    Array.from(
-                                      e.target.selectedOptions,
-                                      (o) => o.value,
-                                    ),
-                                  )
-                                }
-                              >
-                                {tags.map((tag: Entity) => (
-                                  <option key={tag.id} value={tag.id}>
-                                    {tag.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
+                            <fieldset className="import-fieldset">
+                              <legend>Tags</legend>
+                              {tags.map((tag: Entity) => (
+                                <label key={tag.id} className="checkbox-line">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`${tag.name} row ${index + 1}`}
+                                    checked={(t.tag_ids || []).includes(tag.id)}
+                                    onChange={(e) =>
+                                      change(
+                                        row.id,
+                                        "tag_ids",
+                                        e.target.checked
+                                          ? [...(t.tag_ids || []), tag.id]
+                                          : (t.tag_ids || []).filter(
+                                              (id) => id !== tag.id,
+                                            ),
+                                      )
+                                    }
+                                  />
+                                  {tag.name}
+                                </label>
+                              ))}
+                            </fieldset>
                             <label className="field">
                               <span>Notes</span>
                               <textarea
@@ -952,21 +1258,38 @@ export function TransactionImport({
               </label>
             )}
             <ErrorBox error={error} />
+            <div className="import-review-actions">
+              <span role="status">
+                {erroredRows.length} transaction
+                {erroredRows.length === 1 ? "" : "s"} with errors
+              </span>
+              <Button
+                variant="secondary"
+                disabled={busy || !erroredRows.length}
+                onClick={nextError}
+              >
+                Next
+              </Button>
+            </div>
             <div className="modal-footer">
               <Button variant="secondary" disabled={busy} onClick={close}>
                 Close
               </Button>
               <Button
+                variant="secondary"
+                disabled={busy || !dirty}
+                onClick={() => saveReview(false)}
+              >
+                Save Draft
+              </Button>
+              <Button
                 busy={busy}
                 disabled={
-                  !dirty ||
-                  (selected.length > 0 &&
-                    (!acknowledged || unacknowledgedDuplicates))
+                  !selected.length || !acknowledged || unacknowledgedDuplicates
                 }
-                onClick={approve}
+                onClick={() => saveReview(true)}
               >
-                Save changes
-                {selected.length ? ` and accept ${selected.length}` : ""}
+                Approve{selected.length ? ` (${selected.length})` : ""}
               </Button>
             </div>
           </>

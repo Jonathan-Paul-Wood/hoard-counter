@@ -438,8 +438,6 @@ def build_preview(result, names, accounts, categories):
                 _link_subscription(transaction, None)
         except (ApiError, ValueError, TypeError, KeyError):
             pass
-        # Import tags are chosen explicitly during review, including when rules match.
-        transaction['tag_ids'] = []
         rows.append(dict(id=str(uuid4()), transaction=transaction,
             sources=[dict(filename=names[document - 1], document=document, page=page)],
             warnings=[item['review_notes']] if item['review_notes'] else [], errors=row_errors(transaction)))
@@ -474,7 +472,7 @@ def apply_approval(payload, actor, commit=True):
         return receipt.data['result']
     accounts = {record.id: record.to_dict() for record in list_records('account')}
     clean_rows = []
-    for row in rows:
+    def validate_row(row):
         if not isinstance(row, dict) or not isinstance(row.get('transaction'), dict):
             raise ApiError('Each row needs a transaction.')
         identity = identifier(row.get('id'))
@@ -514,8 +512,22 @@ def apply_approval(payload, actor, commit=True):
         if errors:
             raise ApiError('Correct the highlighted rows before approving.', 400, 'import_validation', {'row_id': identity, 'errors': errors})
         sources = [dict(filename=safe_filename(source['filename'], 'Document'), document=source['document'], page=source['page']) for source in sources]
-        clean_rows.append(dict(id=identity, transaction=transaction, sources=sources,
-            existing_transaction_id=existing.id if existing else None, existing_revision=existing.revision if existing else None))
+        return dict(id=identity, transaction=transaction, sources=sources,
+            existing_transaction_id=existing.id if existing else None, existing_revision=existing.revision if existing else None)
+    failures = []
+    first_error = None
+    for row in rows:
+        try:
+            clean_rows.append(validate_row(row))
+        except ApiError as exc:
+            first_error = first_error or exc
+            failures.append(dict(row_id=row.get('id') if isinstance(row, dict) else None,
+                                 errors=(exc.details or {}).get('errors', [exc.message])))
+    if failures:
+        details = {**(first_error.details or {}), 'rows': failures}
+        if len(failures) == 1:
+            details.update(failures[0])
+        raise ApiError(first_error.message, first_error.status, first_error.code, details)
     if len({row['id'] for row in clean_rows}) != len(clean_rows):
         raise ApiError('Duplicate row identifiers.')
     updated_ids = [row['existing_transaction_id'] for row in clean_rows if row['existing_transaction_id']]

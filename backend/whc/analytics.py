@@ -12,7 +12,7 @@ from .auth import login_required
 from .models import db, Record
 from .ledger import list_records, get_record, account_balance, rate_for, public_record, save_record
 from .recurrence import occurrences
-from .validation import ApiError, date_string, decimal as input_decimal, amount as input_amount
+from .validation import ApiError, date_string, decimal as input_decimal, amount as input_amount, INVESTMENT_TYPES
 
 bp = Blueprint('analytics', __name__)
 D = Decimal
@@ -117,6 +117,8 @@ def balance_summary(as_of=None, filters=None):
     accounts, warnings = [], []
     for record in list_records('account'):
         if record.data.get('account_class') not in ('asset', 'liability'):
+            continue
+        if filters.get('investment_only') and record.data.get('type') not in INVESTMENT_TYPES:
             continue
         if filters.get('account_id') and record.id != filters['account_id']:
             continue
@@ -463,12 +465,12 @@ def project(body):
         assumptions[account_id] = assumption
     if any(not isinstance(flow.get('account_id'), str) for flow in flows):
         raise ValueError('Each planned flow needs an account_id.')
-    balances = balance_summary(current_date)
+    balances = balance_summary(current_date, {'investment_only': True})
     warnings = list(balances['warnings'])
     account_results, settings = [], []
     valid_ids = {r['id'] for r in balances['accounts']}
     if set(assumptions) - valid_ids or any(f.get('account_id') not in valid_ids for f in flows):
-        raise ValueError('Projection accounts must be active assets or liabilities.')
+        raise ValueError('Projection accounts must be investment type accounts.')
     flows = planned_flow_occurrences(flows, current_date, target)
     for row in balances['accounts']:
         if row['balance_usd'] is None:

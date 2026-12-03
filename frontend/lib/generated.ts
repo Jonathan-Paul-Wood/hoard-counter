@@ -73,6 +73,14 @@ export type RulePreviewResult = { before: Record<string, unknown>; after: Record
 
 export type RuleReapplyInput = { transaction_ids: Array<string> };
 
+export type RuleRunInput = { rule_ids: Array<string>; account_ids?: Array<string>; start?: string; end?: string };
+
+export type RuleRunResult = { total: number };
+
+export type DraftRuleInput = { transactions: Array<StatementTransaction> };
+
+export type DraftRuleResult = { transactions: Array<StatementTransaction> };
+
 export type SubscriptionOccurrence = { date: string; transaction_id: string | null; fulfilled: boolean };
 
 export type AuditEvent = { id: string; record_id?: string | null; kind: string; action: string; actor_id?: string | null; origin: string; before?: unknown; after?: unknown; created_at: string };
@@ -109,7 +117,7 @@ export type ImportJob = { id: string; state: string; created_at?: number; files:
 
 export type PendingReview = { pending_count: number; jobs: Array<ImportJob>; rows: Array<StatementRow> };
 
-export type PendingSave = { operation_id: string; rows?: Array<StatementRow>; deleted?: Array<{ id: string; revision: number }> };
+export type PendingSave = { operation_id: string; approve?: boolean; rows?: Array<StatementRow>; deleted?: Array<{ id: string; revision: number }> };
 
 export type AccountInput = { name: string; type: string; account_class?: "asset" | "liability" | "income" | "expense" | "equity"; currency?: string; opening_balance?: string; opening_date?: string; account_number?: string | null; description?: string; closed_on?: string | null; opening_currency?: string };
 

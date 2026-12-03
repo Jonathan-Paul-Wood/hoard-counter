@@ -128,7 +128,7 @@ def test_rules_only_apply_before_user_review(configured, monkeypatch):
 
 
 @pytest.mark.parametrize('select_tag', [False, True])
-def test_import_leaves_rule_tags_for_manual_review(configured, monkeypatch, select_tag):
+def test_import_applies_rule_tags_and_preserves_review_edits(configured, monkeypatch, select_tag):
     app, client, headers, _, _, (account, _, category) = configured
     with app.app_context():
         tag = save_record('tag', dict(name='Shopping'), None).id
@@ -142,9 +142,8 @@ def test_import_leaves_rule_tags_for_manual_review(configured, monkeypatch, sele
     result = response.json
     transaction = result['rows'][0]['transaction']
     assert transaction['category_id'] == category
-    assert transaction['tag_ids'] == []
-    if select_tag:
-        transaction['tag_ids'] = [tag]
+    assert transaction['tag_ids'] == [tag]
+    transaction['tag_ids'] = [tag] if select_tag else []
     assert approve(client, headers, result).status_code == 200
     with app.app_context():
         saved = [r for r in list_records('transaction') if not r.data.get('system')]

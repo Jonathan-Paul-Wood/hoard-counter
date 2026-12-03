@@ -32,7 +32,7 @@ SCHEMAS = {
     'Valuation': obj({**META, 'account_id': ID, 'date': DAY, 'amount': MONEY, 'fx_rate': MONEY, 'usd_amount': MONEY}, ['id', 'revision', 'last_modified', 'account_id', 'date', 'amount']),
     'Scenario': obj({**META, 'name': string(), 'date': DAY, 'assumptions': {'type': 'array', 'items': ref('ProjectionAssumption')}, 'flows': {'type': 'array', 'items': ref('PlannedFlow')}}, ['id', 'revision', 'last_modified', 'name']),
     'Currency': obj({**META, 'code': string(pattern='^[A-Z]{3}$'), 'name': string(), 'precision': {'type': 'integer', 'minimum': 0, 'maximum': 18}}, ['id', 'revision', 'last_modified', 'code', 'name', 'precision']),
-    'ProjectionAssumption': obj({'account_id': ID, 'mode': string(enum=['manual', 'historical']), 'annual_rate': MONEY}, ['account_id', 'mode']),
+    'ProjectionAssumption': obj({'account_id': {**ID, 'description': 'An investment type account from meta.investment_account_types.'}, 'mode': string(enum=['manual', 'historical']), 'annual_rate': MONEY}, ['account_id', 'mode']),
     'PlannedFlow': obj({'account_id': ID, 'date': string(format='date', description='Movement date, or the anchored start date for recurring movements.'), 'amount': MONEY, 'frequency': string(enum=['once', 'daily', 'weekly', 'monthly', 'quarterly', 'yearly'], default='once'), 'end_date': string(format='date', description='Required for recurring movements; inclusive. Occurrences are capped at the projection horizon.')}, ['account_id', 'date', 'amount']),
     'ProjectionRequest': obj({'date': DAY, 'assumptions': {'type': 'array', 'items': ref('ProjectionAssumption')}, 'flows': {'type': 'array', 'items': ref('PlannedFlow')}}, ['date']),
     'User': obj({'id': ID, 'username': string(), 'role': string(enum=['admin', 'member']), 'active': {'type': 'boolean'}}, ['id', 'username', 'role']),
@@ -60,6 +60,10 @@ SCHEMAS.update({
     'RulePreviewInput': obj({'transaction': {'type': 'object', 'description': 'Transaction fields to evaluate without saving; partial examples are accepted.'}}),
     'RulePreviewResult': obj({'before': {'type': 'object'}, 'after': {'type': 'object'}}, ['before', 'after']),
     'RuleReapplyInput': obj({'transaction_ids': {'type': 'array', 'items': ID, 'minItems': 1, 'maxItems': 500}}, ['transaction_ids']),
+    'RuleRunInput': obj({'rule_ids': {'type': 'array', 'items': ID, 'minItems': 1}, 'account_ids': {'type': 'array', 'items': ID}, 'start': string(description='Inclusive start date, or empty for no lower bound'), 'end': string(description='Inclusive end date, or empty for no upper bound')}, ['rule_ids']),
+    'RuleRunResult': obj({'total': {'type': 'integer'}}, ['total']),
+    'DraftRuleInput': obj({'transactions': {'type': 'array', 'items': ref('StatementTransaction'), 'minItems': 1, 'maxItems': 1000}}, ['transactions']),
+    'DraftRuleResult': obj({'transactions': {'type': 'array', 'items': ref('StatementTransaction')}}, ['transactions']),
     'SubscriptionOccurrence': obj({'date': DAY, 'transaction_id': {'anyOf': [ID, {'type': 'null'}]}, 'fulfilled': {'type': 'boolean'}}, ['date', 'transaction_id', 'fulfilled']),
     'AuditEvent': obj({'id': ID, 'record_id': {'anyOf': [ID, {'type': 'null'}]}, 'kind': string(), 'action': string(), 'actor_id': {'anyOf': [ID, {'type': 'null'}]}, 'origin': string(), 'before': {}, 'after': {}, 'created_at': string(format='date-time')}, ['id', 'kind', 'action', 'origin', 'created_at']),
     'BackupStatus': obj({'last_success': {'anyOf': [string(format='date-time'), {'type': 'null'}]}, 'last_error': {'anyOf': [string(), {'type': 'null'}]}, 'destination': string(), 'schedule': string(), 'timezone': string(), 'status': string(enum=['ok', 'error']), 'last_attempt': string(format='date-time'), 'archive': string()}, ['last_success', 'last_error', 'destination', 'schedule', 'timezone']),
@@ -115,7 +119,7 @@ SCHEMAS.update({
         'error': {'anyOf': [string(), {'type': 'null'}]}, 'warnings': {'type': 'array', 'items': string()}, 'already_received': {'type': 'boolean'}}, ['id', 'state', 'files']),
     'ImportSummary': obj({'pending_count': {'type': 'integer'}, 'jobs': {'type': 'array', 'items': ref('ImportJob')}}, ['pending_count', 'jobs']),
     'PendingReview': obj({'pending_count': {'type': 'integer'}, 'jobs': {'type': 'array', 'items': ref('ImportJob')}, 'rows': {'type': 'array', 'items': ref('StatementRow')}}, ['pending_count', 'jobs', 'rows']),
-    'PendingSave': obj({'operation_id': ID, 'rows': {'type': 'array', 'items': ref('StatementRow')},
+    'PendingSave': obj({'operation_id': ID, 'approve': {'type': 'boolean', 'default': True, 'description': 'False saves all submitted rows as drafts, regardless of selection.'}, 'rows': {'type': 'array', 'items': ref('StatementRow')},
         'deleted': {'type': 'array', 'items': obj({'id': ID, 'revision': {'type': 'integer', 'minimum': 1}}, ['id', 'revision'])}}, ['operation_id']),
 })
 SCHEMAS['Transaction']['properties'].update(import_sources={'type': 'array', 'items': ref('StatementSource'), 'readOnly': True}, import_batch_id={**ID, 'readOnly': True})
@@ -216,6 +220,8 @@ def specification():
                                  'delete': operation('Void attachment', ref('Attachment'), ref('RevisionInput'), 'delete')}
     paths['/rules/{id}/preview'] = {'parameters': [id_parameter], 'post': operation('Preview rule without saving', ref('RulePreviewResult'), ref('RulePreviewInput'), 'post')}
     paths['/rules/{id}/reapply'] = {'parameters': [id_parameter], 'post': operation('Reapply rule to selected transactions', listing('Transaction'), ref('RuleReapplyInput'), 'post')}
+    paths['/rules/run'] = {'post': operation('Run selected rules on saved transactions within optional account and date filters', ref('RuleRunResult'), ref('RuleRunInput'), 'post')}
+    paths['/rules/apply-drafts'] = {'post': operation('Apply enabled rules to draft values without saving', ref('DraftRuleResult'), ref('DraftRuleInput'), 'post')}
     paths['/accounts/{id}/reconcile'] = {'parameters': [id_parameter], 'post': operation('Record balance reconciliation', ref('ReconciliationResult'), ref('ReconciliationInput'), 'post')}
     occurrences = operation('List expected subscription occurrences', obj({'items': {'type': 'array', 'items': ref('SubscriptionOccurrence')}}, ['items']))
     occurrences['parameters'] = [query('start', DAY), query('end', DAY)]

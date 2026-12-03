@@ -934,10 +934,16 @@ export function Forecasts() {
 }
 
 export function Investments() {
-  const { accounts, version, notify, refresh } = useApp();
+  const { accounts, meta, version, notify, refresh } = useApp();
   const [tab, setTab] = useState("projections");
   const owned = accounts.filter((a: Entity) =>
     ["asset", "liability"].includes(a.account_class),
+  );
+  const investments = owned.filter((account: Entity) =>
+    (meta?.investment_account_types || []).includes(account.type),
+  );
+  const investmentIds = new Set(
+    investments.map((account: Entity) => account.id),
   );
   const [date, setDate] = useState(`${new Date().getFullYear() + 5}-12-31`);
   const [rates, setRates] = useState<Record<string, string>>({});
@@ -971,7 +977,7 @@ export function Investments() {
   }
   const payload = () => ({
     date,
-    assumptions: owned.map((a: Entity) => ({
+    assumptions: investments.map((a: Entity) => ({
       account_id: a.id,
       mode: modes[a.id] || "manual",
       annual_rate: percentageToRate(rates[a.id] || "0"),
@@ -1043,7 +1049,14 @@ export function Investments() {
         (s.assumptions || []).map((a: any) => [a.account_id, a.mode]),
       ),
     );
-    setFlows(s.flows || []);
+    const allowedFlows = (s.flows || []).filter((flow: any) =>
+      investmentIds.has(flow.account_id),
+    );
+    setFlows(allowedFlows);
+    if (allowedFlows.length !== (s.flows || []).length)
+      notify(
+        "Planned movements for non-investment accounts were omitted from this scenario.",
+      );
     setResult(null);
   }
   return (
@@ -1159,7 +1172,7 @@ export function Investments() {
                     A 0% default keeps the starting value constant.
                   </p>
                 </div>
-                {owned.length ? (
+                {investments.length ? (
                   <div className="table-wrap">
                     <table>
                       <thead>
@@ -1170,7 +1183,7 @@ export function Investments() {
                         </tr>
                       </thead>
                       <tbody>
-                        {owned.map((a: Entity) => (
+                        {investments.map((a: Entity) => (
                           <tr key={a.id}>
                             <td>
                               <strong>{a.name}</strong>
@@ -1213,8 +1226,8 @@ export function Investments() {
                   </div>
                 ) : (
                   <Empty
-                    title="Add an account to start projecting"
-                    message="Your financial accounts become the starting point for the projection."
+                    title="Add an investment account to start projecting"
+                    message="Your investment accounts become the starting point for the projection."
                   />
                 )}
                 <h3 className="form-section-title">
@@ -1238,7 +1251,7 @@ export function Investments() {
                         }
                       >
                         <option value="">Select account…</option>
-                        {owned.map((a: Entity) => (
+                        {investments.map((a: Entity) => (
                           <option key={a.id} value={a.id}>
                             {a.name}
                           </option>
@@ -1355,7 +1368,7 @@ export function Investments() {
                 </Button>
                 <ErrorBox error={error} />
                 <div className="form-bottom">
-                  <Button busy={busy} disabled={!owned.length}>
+                  <Button busy={busy} disabled={!investments.length}>
                     <TrendingUp size={17} />
                     Calculate projection
                   </Button>

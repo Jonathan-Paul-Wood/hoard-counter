@@ -3081,6 +3081,10 @@ th {
 .import-row-error {
   background: #fff2ee;
 }
+.statement-preview tr:focus {
+  outline: 2px solid var(--accent, #7151a1);
+  outline-offset: -2px;
+}
 .import-error {
   color: #9b302c;
 }
@@ -3126,4 +3130,15 @@ th {
   background: var(--accent, #7151a1);
   color: white;
   font-size: .75rem;
+}
+
+.import-review-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+.import-review-actions > .button:last-child {
+  margin-left: auto;
 }

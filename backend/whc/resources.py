@@ -84,7 +84,13 @@ def collection(resource):
     query = request.args.get("q", "").casefold()
     if query:
         fields = ("name", "description", "notes", "account_number") if kind == "account" else ("name", "description", "notes")
-        records = [record for record in records if query in " ".join(str(record.data.get(k) or "") for k in fields).casefold()]
+        if kind == 'valuation':
+            account_names = {record.id: record.data.get('name', '') for record in list_records('account')}
+            records = [record for record in records if query in ' '.join([
+                account_names.get(record.data.get('account_id'), ''),
+                *(str(record.data.get(key) or '') for key in ('date', 'amount', 'currency', 'notes'))]).casefold()]
+        else:
+            records = [record for record in records if query in " ".join(str(record.data.get(k) or "") for k in fields).casefold()]
     for field in ("category_id", "subscription_id", "type", "account_class", "currency", "month"):
         if request.args.get(field):
             records = [r for r in records if r.data.get(field) == request.args[field]]
@@ -180,6 +186,61 @@ def preview_rule(rule_id):
     if not isinstance(transaction, dict):
         raise ApiError("transaction must be an object")
     return jsonify(before=transaction, after=apply_transaction_rules(transaction, [rule]))
+
+
+@bp.post('/rules/apply-drafts')
+@login_required
+def apply_draft_rules():
+    from .statement_import import FIELDS
+    rows = body().get('transactions')
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 1000 or any(not isinstance(row, dict) for row in rows):
+        raise ApiError('Provide between 1 and 1000 transaction drafts.')
+    for row in rows:
+        if set(row) - set(FIELDS):
+            raise ApiError('Invalid transaction draft fields.')
+        for field, value in row.items():
+            valid = (type(value) is bool if field in ('is_refund', 'investment_fee') else
+                     isinstance(value, list) and all(isinstance(tag, str) for tag in value) if field == 'tag_ids' else
+                     isinstance(value, str) or (field in ('category_id', 'subscription_id', 'subscription_date') and value is None))
+            if not valid:
+                raise ApiError(f'Invalid {field} in draft.')
+    rules = list_records('rule')
+    return jsonify(transactions=[{key: value for key, value in apply_transaction_rules(row, rules).items()
+                                  if key in FIELDS} for row in rows])
+
+
+@bp.post('/rules/run')
+@login_required
+def run_rules():
+    data = body()
+    ids = data.get('rule_ids')
+    accounts = data.get('account_ids', [])
+    if not isinstance(ids, list) or not ids or any(not isinstance(value, str) for value in ids):
+        raise ApiError('Choose at least one rule.')
+    if not isinstance(accounts, list) or any(not isinstance(value, str) for value in accounts):
+        raise ApiError('account_ids must be a list of account identifiers.')
+    rules = [get_record('rule', identity) for identity in dict.fromkeys(ids)]
+    for identity in accounts:
+        get_record('account', identity)
+    start = date_string(data['start']) if data.get('start') else None
+    end = date_string(data['end']) if data.get('end') else None
+    if start and end and start > end:
+        raise ApiError('Start date must be on or before end date.')
+    changed = 0
+    for record in list_records('transaction'):
+        tx = record.data
+        if tx.get('system') or (start and tx['date'] < start) or (end and tx['date'] > end):
+            continue
+        if accounts and not set(accounts).intersection((tx.get('source_account_id'), tx.get('destination_account_id'))):
+            continue
+        updated = apply_transaction_rules(tx, rules)
+        before = {key: value for key, value in tx.items() if key != 'applied_rule_ids'}
+        after = {key: value for key, value in updated.items() if key != 'applied_rule_ids'}
+        if before != after:
+            save_record('transaction', updated, g.user, record.id, record.revision, 'rule', False)
+            changed += 1
+    db.session.commit()
+    return jsonify(total=changed)
 
 
 @bp.post("/rules/<rule_id>/reapply")

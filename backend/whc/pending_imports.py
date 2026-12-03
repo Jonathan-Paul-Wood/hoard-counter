@@ -245,16 +245,25 @@ def save_review():
             raise ApiError('Save request conflicts with an earlier request.', 409)
         return jsonify(receipt.data['result'])
     rows, deleted = payload.get('rows', []), payload.get('deleted', [])
+    approve = payload.get('approve', True)
+    if type(approve) is not bool:
+        raise ApiError('approve must be true or false.')
     if not isinstance(rows, list) or not isinstance(deleted, list) or not 1 <= len(rows) + len(deleted) <= 1000:
         raise ApiError('Provide between 1 and 1000 pending transaction changes.')
     identities = [identifier(row.get('id')) for row in rows + deleted if isinstance(row, dict)]
     if len(identities) != len(rows) + len(deleted) or len(set(identities)) != len(identities):
         raise ApiError('Each pending transaction must appear once.')
-    items = {}
+    items, conflicts = {}, []
     for row in rows + deleted:
         item = db.session.get(PendingTransaction, row['id'])
-        check_revision(item, row)
-        items[item.id] = item
+        try:
+            check_revision(item, row)
+        except ApiError as exc:
+            conflicts.append(dict(row_id=row['id'], errors=[exc.message]))
+        else:
+            items[item.id] = item
+    if conflicts:
+        raise ApiError('Pending transactions changed. Reload Review Imports.', 409, 'revision_conflict', {'rows': conflicts})
     approved = []
     consumed = set()
     for row in rows:
@@ -293,7 +302,7 @@ def save_review():
         else:
             data.pop('existing_transaction_id', None)
             data.pop('existing_revision', None)
-        if row.get('selected'):
+        if approve and row.get('selected'):
             approved.append(dict(**data, id=item.id))
         else:
             item.data = data
@@ -304,7 +313,7 @@ def save_review():
     if approved:
         # Ledger changes and pending removals share this transaction.
         result = apply_approval(dict(batch_id=str(uuid5(NAMESPACE_URL, 'pending-approval:' + operation_id)), rows=approved), g.user, commit=False)
-    for row in deleted + [row for row in rows if row.get('selected')]:
+    for row in deleted + [row for row in rows if approve and row.get('selected')]:
         item = items[row['id']]
         add_audit('pending_transaction', item.id, 'accept' if row in rows else 'delete', g.user, 'statement-import', item.data, None)
         db.session.delete(item)

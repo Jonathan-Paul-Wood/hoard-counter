@@ -61,6 +61,7 @@ import {
   TransactionEditor,
 } from "./editors";
 import { TransactionImport } from "./transaction-import";
+import { RunRules } from "./run-rules";
 
 export function useFields(resource: string): FieldSpec[] {
   const { accounts, categories, meta } = useApp();
@@ -1430,7 +1431,21 @@ export function ResourceTable({
   description?: string;
   customAction?: (r: Entity) => React.ReactNode;
 }) {
-  const { version } = useApp();
+  const { version, accounts } = useApp();
+  const [valuationFilters, setValuationFilters] = useState({
+    q: "",
+    account_id: "",
+    start: "",
+    end: "",
+  });
+  function filterValuations(
+    field: keyof typeof valuationFilters,
+    value: string,
+  ) {
+    setValuationFilters((current) => ({ ...current, [field]: value }));
+    setPage(1);
+  }
+  const [runningRules, setRunningRules] = useState(false);
   const fields = useFields(resource);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<TableSort | null>(null);
@@ -1438,47 +1453,88 @@ export function ResourceTable({
   const [removed, setRemoved] = useState<Entity | null>(null);
   const sortable = ["valuations", "subscriptions"].includes(resource);
   const { data, loading, error } = useLoad<ListResult>(
-    `/${resource}?${query({ page, page_size: 25, sort_by: sortable ? sort?.key : undefined, sort_direction: sortable ? sort?.direction : undefined })}`,
+    `/${resource}?${query({ ...(resource === "valuations" ? valuationFilters : {}), page, page_size: 25, sort_by: sortable ? sort?.key : undefined, sort_direction: sortable ? sort?.direction : undefined })}`,
     { items: [], total: 0, page: 1, page_size: 25 },
     version,
   );
   const visibleItems = ["currencies", "users"].includes(resource)
     ? data.items.slice((page - 1) * 25, page * 25)
     : data.items;
+  const addAction = (
+    <>
+      {resource === "rules" && (
+        <Button variant="secondary" onClick={() => setRunningRules(true)}>
+          Run rules
+        </Button>
+      )}
+      <AddButton onClick={() => setEditor(null)}>
+        Add{" "}
+        {resource === "categories"
+          ? "category"
+          : resource === "currencies"
+            ? "currency"
+            : resource.replace(/s$/, "")}
+      </AddButton>
+    </>
+  );
   return (
     <>
       {heading && (
         <PageHead
           title={title}
           subtitle={description || `Manage your ${title.toLowerCase()}.`}
-          action={
-            <AddButton onClick={() => setEditor(null)}>
-              Add{" "}
-              {resource === "categories"
-                ? "category"
-                : resource === "currencies"
-                  ? "currency"
-                  : resource.replace(/s$/, "")}
-            </AddButton>
-          }
+          action={addAction}
         />
       )}
       <Panel
         title={!heading ? title : undefined}
         subtitle={!heading ? description : undefined}
-        action={
-          !heading ? (
-            <AddButton onClick={() => setEditor(null)}>
-              Add{" "}
-              {resource === "categories"
-                ? "category"
-                : resource === "currencies"
-                  ? "currency"
-                  : resource.replace(/s$/, "")}
-            </AddButton>
-          ) : undefined
-        }
+        action={!heading ? addAction : undefined}
       >
+        {resource === "valuations" && (
+          <div className="panel-body form-grid">
+            <Field label="Search valuations">
+              <input
+                value={valuationFilters.q}
+                placeholder="Account, amount, date or notes"
+                onChange={(e) => filterValuations("q", e.target.value)}
+              />
+            </Field>
+            <Field label="Account">
+              <select
+                value={valuationFilters.account_id}
+                onChange={(e) => filterValuations("account_id", e.target.value)}
+              >
+                <option value="">All accounts</option>
+                {accounts
+                  .filter((account: Entity) =>
+                    ["asset", "liability"].includes(account.account_class),
+                  )
+                  .map((account: Entity) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+            <Field label="From date">
+              <input
+                type="date"
+                value={valuationFilters.start}
+                max={valuationFilters.end || undefined}
+                onChange={(e) => filterValuations("start", e.target.value)}
+              />
+            </Field>
+            <Field label="Through date">
+              <input
+                type="date"
+                value={valuationFilters.end}
+                min={valuationFilters.start || undefined}
+                onChange={(e) => filterValuations("end", e.target.value)}
+              />
+            </Field>
+          </div>
+        )}
         <ErrorBox error={error} />
         {loading ? (
           <Loading />
@@ -1552,7 +1608,12 @@ export function ResourceTable({
           </div>
         ) : (
           <Empty
-            title={`No ${title.toLowerCase()} yet`}
+            title={
+              resource === "valuations" &&
+              Object.values(valuationFilters).some(Boolean)
+                ? "No valuations match these filters"
+                : `No ${title.toLowerCase()} yet`
+            }
             message={
               description ||
               `Add your first ${resource === "categories" ? "category" : resource === "currencies" ? "currency" : resource.replace(/s$/, "")} to get started.`
@@ -1561,6 +1622,7 @@ export function ResourceTable({
         )}
         <Pagination page={page} total={data.total} onChange={setPage} />
       </Panel>
+      {runningRules && <RunRules onClose={() => setRunningRules(false)} />}
       {editor !== undefined &&
         (resource === "rules" ? (
           <RuleEditor
