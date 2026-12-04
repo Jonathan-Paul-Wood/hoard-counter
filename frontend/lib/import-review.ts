@@ -1,4 +1,5 @@
 import type { StatementRow, StatementTransaction } from "./generated";
+import { compareAmounts } from "./table-sort.ts";
 
 export function editReviewTransaction(
   transaction: StatementTransaction,
@@ -32,7 +33,7 @@ export function bulkEditReviewRows(
   );
 }
 
-export type ReviewOrder = "date" | "account" | "upload-file";
+export type ReviewOrder = "date" | "account" | "upload-file" | "amount";
 
 export function clearResolvedReviewErrors(
   current: StatementRow[],
@@ -82,11 +83,19 @@ export function orderReviewRows(
       .sort()
       .join(" / ");
   };
+  // Incomplete drafts remain sortable while amounts are being edited.
+  const amount = (row: StatementRow) => {
+    const value = (row.transaction.amount || "").trim();
+    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ? value : "0";
+  };
   return [...rows].sort((left, right) => {
-    const comparison = key(left).localeCompare(key(right), undefined, {
-      numeric: true,
-      sensitivity: "base",
-    });
+    const comparison =
+      order === "amount"
+        ? compareAmounts(amount(left), amount(right))
+        : key(left).localeCompare(key(right), undefined, {
+            numeric: true,
+            sensitivity: "base",
+          });
     return (
       (direction === "asc" ? comparison : -comparison) ||
       left.id.localeCompare(right.id)

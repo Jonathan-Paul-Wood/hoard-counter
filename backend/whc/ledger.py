@@ -463,17 +463,21 @@ def _link_subscription(data, transaction_id):
         if not explicit and (not sub.get("active", True) or any(sub.get(k) != data.get(k) for k in ("source_account_id", "destination_account_id", "type", "currency")) or abs(decimal(sub["amount"]) - decimal(data["amount"])) > decimal(sub.get("amount_tolerance", "0"))):
             continue
         tolerance = int(sub.get("day_tolerance", 3))
-        for due in occurrences(sub, txdate - timedelta(days=tolerance), txdate + timedelta(days=tolerance)):
+        # A manually chosen occurrence can be paid late/early or from another
+        # account. The date window only guides automatic occurrence selection.
+        chosen_date = data.get("subscription_date") if explicit else None
+        start = end = date.fromisoformat(chosen_date) if chosen_date else txdate
+        if not chosen_date:
+            start, end = txdate - timedelta(days=tolerance), txdate + timedelta(days=tolerance)
+        for due in occurrences(sub, start, end):
             occurrence = (subscription.id, due.isoformat())
-            if data.get("subscription_date") and explicit and due.isoformat() != data["subscription_date"]:
-                continue
             if occurrence not in used:
                 candidates.append(occurrence)
     if len(candidates) == 1:
         data["subscription_id"], data["subscription_date"] = candidates[0]
         data.pop("subscription_candidates", None)
     elif explicit:
-        raise ApiError("Choose an unfulfilled subscription occurrence within its date window", 409, "subscription_conflict")
+        raise ApiError("Choose an unfulfilled subscription occurrence", 409, "subscription_conflict")
     elif candidates:
         data["subscription_candidates"] = [{"subscription_id": sid, "date": when} for sid, when in candidates]
 

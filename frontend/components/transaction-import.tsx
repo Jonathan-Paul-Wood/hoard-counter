@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileUp, Trash2, Undo2 } from "lucide-react";
+import { FileUp, Trash2, Undo2, X } from "lucide-react";
 import { api, ApiError, Entity, errorMessage } from "@/lib/api";
 import {
   orderReviewRows,
@@ -24,6 +24,7 @@ import type {
 import {
   combineTransfer,
   combineExistingTransfer,
+  submitStatementDocuments,
 } from "@/lib/statement-import";
 import { Button, ErrorBox, Field, Modal, useApp } from "./ui";
 
@@ -105,6 +106,9 @@ export function TransactionImport({
     useState<keyof StatementTransaction>("category_id");
   const [bulkValue, setBulkValue] = useState("");
   const [bulkTags, setBulkTags] = useState<string[]>([]);
+  const [searchOpen, setSearchOpen] = useState(true);
+  const [bulkEditOpen, setBulkEditOpen] = useState(true);
+  const [showReviewWarning, setShowReviewWarning] = useState(true);
   const [deleteIds, setDeleteIds] = useState<string[]>([]);
   const cancelDelete = useCallback(() => setDeleteIds([]), []);
   const rowElements = useRef(new Map<string, HTMLTableRowElement>());
@@ -247,18 +251,14 @@ export function TransactionImport({
 
   async function analyze(e: React.FormEvent) {
     e.preventDefault();
+    if (busy || !files.length) return;
     setBusy(true);
     setError("");
     try {
-      const results = await Promise.allSettled(
-        files.map(async (file) => {
-          const body = new FormData();
-          body.append("documents", file);
-          if (accountId) body.append("account_id", accountId);
-          return api<{ already_received?: boolean }>(
-            "/transactions/import/jobs",
-            { method: "POST", body },
-          );
+      const results = await submitStatementDocuments(files, accountId, (body) =>
+        api<{ already_received?: boolean }>("/transactions/import/jobs", {
+          method: "POST",
+          body,
         }),
       );
       const failed = results.flatMap((result, index) =>
@@ -480,10 +480,13 @@ export function TransactionImport({
     return (
       (!filters.search || text.includes(filters.search.toLowerCase())) &&
       (!filters.account ||
-        [tx.source_account_id, tx.destination_account_id].includes(
-          filters.account,
-        )) &&
-      (!filters.type || tx.type === filters.type) &&
+        (filters.account === "none"
+          ? !tx.source_account_id || !tx.destination_account_id
+          : [tx.source_account_id, tx.destination_account_id].includes(
+              filters.account,
+            ))) &&
+      (!filters.type ||
+        (filters.type === "none" ? !tx.type : tx.type === filters.type)) &&
       (!filters.category ||
         (filters.category === "none"
           ? !tx.category_id
@@ -764,7 +767,7 @@ export function TransactionImport({
             </Field>
             <Field
               label="Statements, transaction lists or receipts"
-              hint="PDF, CSV, PNG, JPEG, TIFF or WebP. Up to five files, each submitted as a separate job. Limit: 20 MiB per file including context; processor limits may be lower."
+              hint="PDF, CSV, PNG, JPEG, TIFF or WebP. Select multiple files; each is submitted as a separate job using the selected account. Limit: 20 MiB per file including context; processor limits may be lower."
             >
               <input
                 type="file"
@@ -801,25 +804,31 @@ export function TransactionImport({
               >
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                busy={busy}
-                disabled={!files.length || files.length > 5}
-              >
+              <Button type="submit" busy={busy} disabled={!files.length}>
                 <FileUp size={16} /> Analyze statements
               </Button>
             </div>
           </form>
         ) : (
           <>
-            <p className="notice">
-              Review dates, amounts, accounts, and categories before accepting.
-              Save Draft keeps transactions pending. Approve moves selected
-              transactions to the ledger and saves other draft edits. Deletions
-              take effect when saved. Transfer suggestions require explicit
-              combination. Matching a saved transaction updates it into a
-              transfer when approved.
-            </p>
+            {showReviewWarning && (
+              <div className="notice import-review-warning">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Dismiss review warning"
+                  onClick={() => setShowReviewWarning(false)}
+                >
+                  <X size={16} />
+                </button>
+                Review dates, amounts, accounts, and categories before
+                accepting. Save Draft keeps transactions pending. Approve moves
+                selected transactions to the ledger and saves other draft edits.
+                Deletions take effect when saved. Transfer suggestions require
+                explicit combination. Matching a saved transaction updates it
+                into a transfer when approved.
+              </div>
+            )}
             {preview?.warnings.map((warning, i) => (
               <p className="muted small" key={i}>
                 {warning}
@@ -844,177 +853,202 @@ export function TransactionImport({
               </Button>
             )}
             <fieldset disabled={busy} className="import-fieldset">
-              <div className="form-grid">
-                <Field label="Search drafts">
-                  <input
-                    value={filters.search}
-                    onChange={(e) => filterBy("search", e.target.value)}
-                    placeholder="Description, notes, amount, source..."
-                  />
-                </Field>
-                <Field label="Filter account">
-                  <select
-                    value={filters.account}
-                    onChange={(e) => filterBy("account", e.target.value)}
-                  >
-                    <option value="">All accounts</option>
-                    {accounts.map((a: Entity) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Filter type">
-                  <select
-                    value={filters.type}
-                    onChange={(e) => filterBy("type", e.target.value)}
-                  >
-                    <option value="">All types</option>
-                    {["Income", "Expense", "Transfer"].map((type) => (
-                      <option key={type}>{type}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Filter category">
-                  <select
-                    value={filters.category}
-                    onChange={(e) => filterBy("category", e.target.value)}
-                  >
-                    <option value="">All categories</option>
-                    <option value="none">Uncategorized</option>
-                    {categories.map((c: Entity) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="From date">
-                  <input
-                    type="date"
-                    value={filters.start}
-                    onChange={(e) => filterBy("start", e.target.value)}
-                  />
-                </Field>
-                <Field label="Through date">
-                  <input
-                    type="date"
-                    value={filters.end}
-                    onChange={(e) => filterBy("end", e.target.value)}
-                  />
-                </Field>
-              </div>
-              <div className="form-grid">
-                <Field label="Order by">
-                  <select
-                    value={order}
-                    onChange={(e) => setOrder(e.target.value as ReviewOrder)}
-                  >
-                    <option value="date">Date</option>
-                    <option value="account">Account</option>
-                    <option value="upload-file">Upload file</option>
-                  </select>
-                </Field>
-                <Field label="Order direction">
-                  <select
-                    value={direction}
-                    onChange={(e) =>
-                      setDirection(e.target.value as "asc" | "desc")
+              <details
+                className="import-review-section"
+                open={searchOpen}
+                onToggle={(e) => setSearchOpen(e.currentTarget.open)}
+              >
+                <summary>Search drafts</summary>
+                <div className="import-review-section-content">
+                  <div className="form-grid">
+                    <Field label="Search drafts">
+                      <input
+                        value={filters.search}
+                        onChange={(e) => filterBy("search", e.target.value)}
+                        placeholder="Description, notes, amount, source..."
+                      />
+                    </Field>
+                    <Field label="Filter account">
+                      <select
+                        value={filters.account}
+                        onChange={(e) => filterBy("account", e.target.value)}
+                      >
+                        <option value="">All accounts</option>
+                        <option value="none">
+                          Undefined (missing account)
+                        </option>
+                        {accounts.map((a: Entity) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Filter type">
+                      <select
+                        value={filters.type}
+                        onChange={(e) => filterBy("type", e.target.value)}
+                      >
+                        <option value="">All types</option>
+                        <option value="none">Undefined</option>
+                        {["Income", "Expense", "Transfer"].map((type) => (
+                          <option key={type}>{type}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Filter category">
+                      <select
+                        value={filters.category}
+                        onChange={(e) => filterBy("category", e.target.value)}
+                      >
+                        <option value="">All categories</option>
+                        <option value="none">Undefined (uncategorized)</option>
+                        {categories.map((c: Entity) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="From date">
+                      <input
+                        type="date"
+                        value={filters.start}
+                        onChange={(e) => filterBy("start", e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Through date">
+                      <input
+                        type="date"
+                        value={filters.end}
+                        onChange={(e) => filterBy("end", e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <div className="form-grid">
+                    <Field label="Order by">
+                      <select
+                        value={order}
+                        onChange={(e) =>
+                          setOrder(e.target.value as ReviewOrder)
+                        }
+                      >
+                        <option value="date">Date</option>
+                        <option value="amount">Amount</option>
+                        <option value="account">Account</option>
+                        <option value="upload-file">Upload file</option>
+                      </select>
+                    </Field>
+                    <Field label="Order direction">
+                      <select
+                        value={direction}
+                        onChange={(e) =>
+                          setDirection(e.target.value as "asc" | "desc")
+                        }
+                      >
+                        <option value="asc">Ascending</option>
+                        <option value="desc">Descending</option>
+                      </select>
+                    </Field>
+                  </div>
+                </div>
+              </details>
+              <details
+                className="import-review-section"
+                open={bulkEditOpen}
+                onToggle={(e) => setBulkEditOpen(e.currentTarget.open)}
+              >
+                <summary>Edit selected field</summary>
+                <div className="import-bulk-edit import-review-section-content">
+                  <Field label="Edit selected field">
+                    <select
+                      value={bulkField}
+                      onChange={(e) => {
+                        setBulkField(
+                          e.target.value as keyof StatementTransaction,
+                        );
+                        setBulkValue("");
+                        setBulkTags([]);
+                      }}
+                    >
+                      {Object.entries(bulkFields).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field
+                    label={
+                      bulkField === "tag_ids"
+                        ? "Replace tags (select multiple or none)"
+                        : "New value"
                     }
                   >
-                    <option value="asc">Ascending</option>
-                    <option value="desc">Descending</option>
-                  </select>
-                </Field>
-              </div>
-              <div className="import-bulk-edit">
-                <Field label="Edit selected field">
-                  <select
-                    value={bulkField}
-                    onChange={(e) => {
-                      setBulkField(
-                        e.target.value as keyof StatementTransaction,
-                      );
-                      setBulkValue("");
-                      setBulkTags([]);
-                    }}
+                    {bulkField === "tag_ids" ? (
+                      <select
+                        multiple
+                        value={bulkTags}
+                        onChange={(e) =>
+                          setBulkTags(
+                            Array.from(
+                              e.target.selectedOptions,
+                              (option) => option.value,
+                            ),
+                          )
+                        }
+                      >
+                        {tags.map((tag: Entity) => (
+                          <option key={tag.id} value={tag.id}>
+                            {tag.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : bulkOptions ? (
+                      <select
+                        value={bulkValue}
+                        onChange={(e) => setBulkValue(e.target.value)}
+                      >
+                        <option value="">
+                          {bulkField === "category_id"
+                            ? "Uncategorized"
+                            : bulkField === "subscription_id"
+                              ? "No subscription"
+                              : bulkField === "destination_currency"
+                                ? "Account currency"
+                                : "Choose value…"}
+                        </option>
+                        {bulkOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type={
+                          bulkField === "date" ||
+                          bulkField === "subscription_date"
+                            ? "date"
+                            : "text"
+                        }
+                        value={bulkValue}
+                        onChange={(e) => setBulkValue(e.target.value)}
+                      />
+                    )}
+                  </Field>
+                  <Button
+                    variant="secondary"
+                    disabled={
+                      !selected.length || (!bulkCanBeEmpty && !bulkValue)
+                    }
+                    onClick={applyBulkEdit}
                   >
-                    {Object.entries(bulkFields).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field
-                  label={
-                    bulkField === "tag_ids"
-                      ? "Replace tags (select multiple or none)"
-                      : "New value"
-                  }
-                >
-                  {bulkField === "tag_ids" ? (
-                    <select
-                      multiple
-                      value={bulkTags}
-                      onChange={(e) =>
-                        setBulkTags(
-                          Array.from(
-                            e.target.selectedOptions,
-                            (option) => option.value,
-                          ),
-                        )
-                      }
-                    >
-                      {tags.map((tag: Entity) => (
-                        <option key={tag.id} value={tag.id}>
-                          {tag.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : bulkOptions ? (
-                    <select
-                      value={bulkValue}
-                      onChange={(e) => setBulkValue(e.target.value)}
-                    >
-                      <option value="">
-                        {bulkField === "category_id"
-                          ? "Uncategorized"
-                          : bulkField === "subscription_id"
-                            ? "No subscription"
-                            : bulkField === "destination_currency"
-                              ? "Account currency"
-                              : "Choose value…"}
-                      </option>
-                      {bulkOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type={
-                        bulkField === "date" ||
-                        bulkField === "subscription_date"
-                          ? "date"
-                          : "text"
-                      }
-                      value={bulkValue}
-                      onChange={(e) => setBulkValue(e.target.value)}
-                    />
-                  )}
-                </Field>
-                <Button
-                  variant="secondary"
-                  disabled={!selected.length || (!bulkCanBeEmpty && !bulkValue)}
-                  onClick={applyBulkEdit}
-                >
-                  Apply to selected
-                  {selected.length ? ` (${selected.length})` : ""}
-                </Button>
-              </div>
+                    Apply to selected
+                    {selected.length ? ` (${selected.length})` : ""}
+                  </Button>
+                </div>
+              </details>
               <div className="import-review-actions">
                 <Button
                   variant="secondary"

@@ -3160,3 +3160,36 @@ th {
 .import-bulk-edit > .field {
   flex: 1 1 220px;
 }
+
+.import-review-section {
+  background: #f3f4f4;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-top: 12px;
+}
+
+.import-review-section > summary {
+  cursor: pointer;
+  padding: 14px 16px;
+  font-weight: 600;
+}
+
+.import-review-section-content {
+  padding: 0 16px 16px;
+}
+
+.import-review-section > .import-bulk-edit {
+  margin-top: 0;
+}
+
+.import-review-warning {
+  position: relative;
+  padding-right: 48px;
+}
+
+.import-review-warning > .icon-button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  color: inherit;
+}

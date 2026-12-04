@@ -362,6 +362,26 @@ def test_rule_subscription_link_is_reviewed_and_can_be_removed(configured, monke
         assert not records[0].data.get('subscription_id')
 
 
+def test_review_approval_allows_explicit_subscription_on_other_account_outside_window(configured, monkeypatch):
+    app, client, headers, _, _, (account, other, _) = configured
+    with app.app_context():
+        subscription = save_record('subscription', dict(name='Monthly store', type='Expense', source_account_id=account,
+            destination_account_id=system_id('expense'), amount='12.50', currency='USD', start_date='2025-02-01', frequency='monthly'), None)
+        db.session.commit()
+        subscription_id = subscription.id
+    stub(monkeypatch, [extracted(other, date='2025-02-20')])
+    result = preview(client, headers).json
+    tx = result['rows'][0]['transaction']
+    tx.update(subscription_id=subscription_id, subscription_date='2025-02-01')
+    response = approve(client, headers, result)
+    assert response.status_code == 200, response.json
+    with app.app_context():
+        saved, = [record for record in list_records('transaction') if not record.data.get('system')]
+        assert saved.data['source_account_id'] == other
+        assert saved.data['subscription_id'] == subscription_id
+        assert saved.data['subscription_date'] == '2025-02-01'
+
+
 def match_saved_row(row, candidate):
     pending, saved = row['transaction'], candidate['transaction']
     saved_outgoing = saved['type'] == 'Expense' and not saved.get('is_refund')

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   combineTransfer,
   combineExistingTransfer,
+  submitStatementDocuments,
 } from "../lib/statement-import.ts";
 
 const row = (id, incoming, changes = {}) => ({
@@ -25,6 +26,52 @@ const row = (id, incoming, changes = {}) => ({
   warnings: [],
 });
 const financial = new Set(["checking", "savings"]);
+
+test("multiple documents, including more than five, each get their own request with the selected account", async () => {
+  for (const count of [2, 6]) {
+    const files = Array.from(
+      { length: count },
+      (_, i) => new File([`%PDF-${i}`], `statement-${i}.pdf`),
+    );
+    const requests = [];
+    const results = await submitStatementDocuments(
+      files,
+      "checking",
+      async (body) => {
+        requests.push(body);
+        return { accepted: true };
+      },
+    );
+    assert.equal(requests.length, count);
+    assert.ok(results.every((result) => result.status === "fulfilled"));
+    for (const [index, body] of requests.entries()) {
+      assert.equal(body.getAll("documents").length, 1);
+      assert.equal(body.get("documents").name, files[index].name);
+      assert.equal(
+        await body.get("documents").text(),
+        await files[index].text(),
+      );
+      assert.equal(body.get("account_id"), "checking");
+    }
+  }
+});
+
+test("automatic account selection omits account ID and failed uploads do not stop other documents", async () => {
+  const files = [
+    new File(["bad"], "failed.pdf"),
+    new File(["good"], "accepted.pdf"),
+  ];
+  const results = await submitStatementDocuments(files, "", async (body) => {
+    assert.equal(body.has("account_id"), false);
+    if (body.get("documents").name === "failed.pdf")
+      throw new Error("Upload failed");
+    return { accepted: true };
+  });
+  assert.deepEqual(
+    results.map((result) => result.status),
+    ["rejected", "fulfilled"],
+  );
+});
 
 test("combining mirrors accepts exactly 30 days and keeps outgoing date and both sources", () => {
   const original = [row("a", false), row("b", true)];

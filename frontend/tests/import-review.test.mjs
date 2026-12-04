@@ -110,6 +110,29 @@ test("review ordering uses dates, financial account names for income and expense
   assert.deepEqual(rows, original);
 });
 
+test("review amount ordering preserves decimal precision and handles incomplete drafts", () => {
+  const drafts = [
+    "9007199254740993.02",
+    "1.2",
+    "1.11",
+    "9007199254740993.01",
+    "",
+    "invalid",
+  ].map((amount, index) => ({
+    ...rows[0],
+    id: String(index),
+    transaction: { ...rows[0].transaction, amount },
+  }));
+  assert.deepEqual(
+    orderReviewRows(drafts, "amount", "asc", accounts).map((row) => row.id),
+    ["4", "5", "2", "1", "3", "0"],
+  );
+  assert.deepEqual(
+    orderReviewRows(drafts, "amount", "desc", accounts).map((row) => row.id),
+    ["0", "3", "1", "2", "4", "5"],
+  );
+});
+
 test("approval errors identify all failed rows, duplicate conflicts, single-row errors, and request failures", () => {
   assert.deepEqual(
     approvalRowFailures(

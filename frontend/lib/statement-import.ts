@@ -1,5 +1,20 @@
 import type { StatementRow } from "./generated";
 
+export function submitStatementDocuments<T>(
+  files: File[],
+  accountId: string,
+  submit: (body: FormData) => Promise<T>,
+) {
+  return Promise.allSettled(
+    files.map(async (file) => {
+      const body = new FormData();
+      body.append("documents", file);
+      if (accountId) body.append("account_id", accountId);
+      return submit(body);
+    }),
+  );
+}
+
 export function combineTransfer(
   rows: StatementRow[],
   leftId: string,

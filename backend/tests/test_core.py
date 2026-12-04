@@ -501,6 +501,30 @@ def test_rules_subscription_unique_claim_and_month_end(app):
     assert occurrences(sub.data, date(2025, 1, 1), date(2025, 3, 31)) == [date(2025, 1, 31), date(2025, 2, 28), date(2025, 3, 31)]
 
 
+@pytest.mark.parametrize("when", ["2025-02-01", "2025-02-20"])
+def test_explicit_subscription_occurrence_allows_other_account_and_payment_date(app, when):
+    default = account("Default")
+    other = account("Other")
+    sub = save_record("subscription", dict(name="Internet", type="Expense",
+        source_account_id=default.id, destination_account_id=system_id("expense"),
+        amount="10", start_date="2025-01-01", frequency="monthly"), None)
+    # Automatic matching still requires the configured account.
+    unmatched = transaction(other.id, system_id("expense"), "10", when, "Expense")
+    assert not unmatched.data.get("subscription_id")
+    linked = save_record("transaction", {"subscription_id": sub.id, "subscription_date": "2025-02-01"},
+        None, unmatched.id, unmatched.revision)
+    assert linked.data["source_account_id"] == other.id
+    assert linked.data["date"] == when
+    assert linked.data["subscription_date"] == "2025-02-01"
+    # Updating the payment account must also preserve the manual occurrence.
+    linked = save_record("transaction", {"source_account_id": default.id}, None, linked.id, linked.revision)
+    assert linked.data["subscription_date"] == "2025-02-01"
+    with pytest.raises(ApiError) as conflict:
+        transaction(other.id, system_id("expense"), "10", when, "Expense",
+            subscription_id=sub.id, subscription_date="2025-02-01")
+    assert conflict.value.code == "subscription_conflict"
+
+
 def test_import_snapshot_preserved_and_float_rejected(app):
     save_record("rate", {"currency": "EUR", "date": "2025-01-01", "rate": "2"}, None)
     euros = save_record("account", {"name": "Euros", "type": "Savings", "currency": "EUR", "opening_balance": "10", "opening_date": "2025-01-01", "opening_fx_rate": "1.5"}, None, origin="import", preserve_modified=True)
