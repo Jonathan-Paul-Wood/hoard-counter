@@ -1,4 +1,36 @@
-import type { StatementRow } from "./generated";
+import type { StatementRow, StatementTransaction } from "./generated";
+
+export function editReviewTransaction(
+  transaction: StatementTransaction,
+  field: keyof StatementTransaction,
+  value: unknown,
+): StatementTransaction {
+  return {
+    ...transaction,
+    [field]: value,
+    ...(field === "type" && value !== "Expense"
+      ? { is_refund: false, investment_fee: false }
+      : {}),
+    ...(field === "subscription_id" ? { subscription_date: null } : {}),
+  };
+}
+
+export function bulkEditReviewRows(
+  rows: StatementRow[],
+  selectedIds: Set<string>,
+  field: keyof StatementTransaction,
+  value: unknown,
+) {
+  return rows.map((row) =>
+    selectedIds.has(row.id)
+      ? {
+          ...row,
+          transaction: editReviewTransaction(row.transaction, field, value),
+          errors: [],
+        }
+      : row,
+  );
+}
 
 export type ReviewOrder = "date" | "account" | "upload-file";
 

@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileUp, Undo2 } from "lucide-react";
+import { FileUp, Trash2, Undo2 } from "lucide-react";
 import { api, ApiError, Entity, errorMessage } from "@/lib/api";
 import {
   orderReviewRows,
   clearResolvedReviewErrors,
   approvalRowFailures,
+  bulkEditReviewRows,
+  editReviewTransaction,
   type ReviewOrder,
 } from "@/lib/import-review";
 import { createOperationId } from "@/lib/operation-id";
@@ -31,6 +33,25 @@ const importSteps = [
   "identifying_accounts",
   "determining_categories",
 ] as const;
+
+const bulkFields = {
+  date: "Date",
+  description: "Description",
+  type: "Type",
+  source_account_id: "Source account",
+  destination_account_id: "Destination account",
+  amount: "Amount",
+  currency: "Currency",
+  destination_amount: "Destination amount",
+  destination_currency: "Destination currency",
+  category_id: "Category",
+  tag_ids: "Tags",
+  notes: "Notes",
+  is_refund: "Refund",
+  investment_fee: "Investment fee",
+  subscription_id: "Subscription",
+  subscription_date: "Subscription occurrence",
+} satisfies Record<keyof StatementTransaction, string>;
 
 function ImportStepDots({
   file,
@@ -80,6 +101,12 @@ export function TransactionImport({
   const [rows, setRowsInternal] = useState<StatementRow[]>([]);
   const [order, setOrder] = useState<ReviewOrder>("date");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
+  const [bulkField, setBulkField] =
+    useState<keyof StatementTransaction>("category_id");
+  const [bulkValue, setBulkValue] = useState("");
+  const [bulkTags, setBulkTags] = useState<string[]>([]);
+  const [deleteIds, setDeleteIds] = useState<string[]>([]);
+  const cancelDelete = useCallback(() => setDeleteIds([]), []);
   const rowElements = useRef(new Map<string, HTMLTableRowElement>());
   const [focusedError, setFocusedError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<ImportJob[]>([]);
@@ -149,13 +176,7 @@ export function TransactionImport({
         row.id === id
           ? {
               ...row,
-              transaction: {
-                ...row.transaction,
-                [field]: value,
-                ...(field === "type" && value !== "Expense"
-                  ? { is_refund: false, investment_fee: false }
-                  : {}),
-              },
+              transaction: editReviewTransaction(row.transaction, field, value),
               errors: [],
             }
           : row,
@@ -500,6 +521,65 @@ export function TransactionImport({
   }, [focusedError, filters, order, direction]);
   const visibleIds = new Set(visibleRows.map((row) => row.id));
   const selected = visibleRows.filter((row) => row.selected);
+  const bulkOptions: { value: string; label: string }[] | undefined =
+    bulkField === "type"
+      ? ["Income", "Expense", "Transfer"].map((value) => ({
+          value,
+          label: value,
+        }))
+      : bulkField === "source_account_id" ||
+          bulkField === "destination_account_id"
+        ? accounts.map((a: Entity) => ({
+            value: a.id,
+            label: `${a.name} (${a.currency})${a.closed_on ? " — archived" : ""}`,
+          }))
+        : bulkField === "currency" || bulkField === "destination_currency"
+          ? currencies.map((value) => ({ value, label: value }))
+          : bulkField === "category_id"
+            ? categories.map((c: Entity) => ({ value: c.id, label: c.name }))
+            : bulkField === "subscription_id"
+              ? subscriptions.map((s: Entity) => ({
+                  value: s.id,
+                  label: s.name,
+                }))
+              : bulkField === "is_refund" || bulkField === "investment_fee"
+                ? [
+                    { value: "true", label: "Yes" },
+                    { value: "false", label: "No" },
+                  ]
+                : undefined;
+  const bulkCanBeEmpty = [
+    "description",
+    "notes",
+    "category_id",
+    "subscription_id",
+    "subscription_date",
+    "destination_amount",
+    "destination_currency",
+    "tag_ids",
+  ].includes(bulkField);
+  function applyBulkEdit() {
+    const value =
+      bulkField === "tag_ids"
+        ? bulkTags
+        : bulkField === "is_refund" || bulkField === "investment_fee"
+          ? bulkValue === "true"
+          : ["category_id", "subscription_id", "subscription_date"].includes(
+                bulkField,
+              )
+            ? bulkValue || null
+            : bulkValue;
+    setRows((current) =>
+      bulkEditReviewRows(
+        current,
+        new Set(selected.map((row) => row.id)),
+        bulkField,
+        value,
+      ),
+    );
+    setAcknowledged(false);
+    setUndo([]);
+  }
   async function runRules() {
     setBusy(true);
     setError("");
@@ -527,7 +607,7 @@ export function TransactionImport({
       );
       setAcknowledged(false);
       notify(
-        `Rules applied to ${visibleRows.length} drafts. Save Draft or Approve to save changes.`,
+        `Rules applied and subscription matching attempted for ${visibleRows.length} drafts. Save Draft or Approve to save changes.`,
       );
     } catch (e) {
       setError(errorMessage(e));
@@ -543,6 +623,35 @@ export function TransactionImport({
   const unacknowledgedDuplicates = selected.some((row) =>
     row.duplicate_ids?.some((id) => !row.acknowledged_duplicates?.includes(id)),
   );
+
+  if (deleteIds.length)
+    return (
+      <Modal title="Delete selected drafts?" onClose={cancelDelete}>
+        <p>
+          Delete {deleteIds.length} selected draft
+          {deleteIds.length === 1 ? "" : "s"}? Save Draft or Approve to save
+          this deletion. Saved transactions will not be deleted.
+        </p>
+        <div className="modal-footer">
+          <Button variant="secondary" onClick={cancelDelete}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              const ids = new Set(deleteIds);
+              ids.forEach((id) => hidden.current.add(id));
+              setRows((current) => current.filter((row) => !ids.has(row.id)));
+              setUndo([]);
+              setAcknowledged(false);
+              setDeleteIds([]);
+            }}
+          >
+            Delete drafts
+          </Button>
+        </div>
+      </Modal>
+    );
 
   return (
     <Modal
@@ -819,37 +928,143 @@ export function TransactionImport({
                   </select>
                 </Field>
               </div>
+              <div className="import-bulk-edit">
+                <Field label="Edit selected field">
+                  <select
+                    value={bulkField}
+                    onChange={(e) => {
+                      setBulkField(
+                        e.target.value as keyof StatementTransaction,
+                      );
+                      setBulkValue("");
+                      setBulkTags([]);
+                    }}
+                  >
+                    {Object.entries(bulkFields).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  label={
+                    bulkField === "tag_ids"
+                      ? "Replace tags (select multiple or none)"
+                      : "New value"
+                  }
+                >
+                  {bulkField === "tag_ids" ? (
+                    <select
+                      multiple
+                      value={bulkTags}
+                      onChange={(e) =>
+                        setBulkTags(
+                          Array.from(
+                            e.target.selectedOptions,
+                            (option) => option.value,
+                          ),
+                        )
+                      }
+                    >
+                      {tags.map((tag: Entity) => (
+                        <option key={tag.id} value={tag.id}>
+                          {tag.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : bulkOptions ? (
+                    <select
+                      value={bulkValue}
+                      onChange={(e) => setBulkValue(e.target.value)}
+                    >
+                      <option value="">
+                        {bulkField === "category_id"
+                          ? "Uncategorized"
+                          : bulkField === "subscription_id"
+                            ? "No subscription"
+                            : bulkField === "destination_currency"
+                              ? "Account currency"
+                              : "Choose value…"}
+                      </option>
+                      {bulkOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type={
+                        bulkField === "date" ||
+                        bulkField === "subscription_date"
+                          ? "date"
+                          : "text"
+                      }
+                      value={bulkValue}
+                      onChange={(e) => setBulkValue(e.target.value)}
+                    />
+                  )}
+                </Field>
+                <Button
+                  variant="secondary"
+                  disabled={!selected.length || (!bulkCanBeEmpty && !bulkValue)}
+                  onClick={applyBulkEdit}
+                >
+                  Apply to selected
+                  {selected.length ? ` (${selected.length})` : ""}
+                </Button>
+              </div>
               <div className="import-review-actions">
                 <Button
                   variant="secondary"
                   disabled={!visibleRows.length}
                   onClick={() => {
-                    const select = !visibleRows.every((row) => row.selected);
                     setRows((current) =>
                       current.map((row) =>
                         visibleIds.has(row.id)
-                          ? { ...row, selected: select }
+                          ? { ...row, selected: true }
                           : { ...row, selected: false },
                       ),
                     );
                     setAcknowledged(false);
                   }}
                 >
-                  {visibleRows.length > 0 &&
-                  visibleRows.every((row) => row.selected)
-                    ? "Deselect all"
-                    : "Select all"}
+                  Select all
                 </Button>
                 <span>
                   {visibleRows.length} of {rows.length} drafts
                 </span>
                 <Button
                   variant="secondary"
-                  disabled={!visibleRows.length}
-                  onClick={runRules}
+                  disabled={!selected.length}
+                  onClick={() => {
+                    setRows((current) =>
+                      current.map((row) => ({ ...row, selected: false })),
+                    );
+                    setAcknowledged(false);
+                  }}
                 >
-                  Run rules
+                  Deselect all
                 </Button>
+                <div className="import-review-rule-actions">
+                  <Button
+                    variant="secondary"
+                    aria-label="Delete selected drafts"
+                    title="Delete selected drafts"
+                    disabled={!selected.length}
+                    onClick={() => setDeleteIds(selected.map((row) => row.id))}
+                  >
+                    <Trash2 size={16} />
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={!visibleRows.length}
+                    onClick={runRules}
+                  >
+                    Run rules
+                  </Button>
+                </div>
               </div>
               {!!rows.length && !visibleRows.length && (
                 <p>No drafts match these filters.</p>

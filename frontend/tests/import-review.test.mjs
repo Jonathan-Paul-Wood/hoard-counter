@@ -4,6 +4,7 @@ import {
   orderReviewRows,
   approvalRowFailures,
   clearResolvedReviewErrors,
+  bulkEditReviewRows,
 } from "../lib/import-review.ts";
 
 const accounts = [
@@ -36,6 +37,63 @@ const rows = [
     errors: ["Invalid account"],
   },
 ];
+
+test("bulk edits only target the selected IDs, preserve other drafts, and clear edited errors", () => {
+  const original = structuredClone(rows);
+  const result = bulkEditReviewRows(
+    rows,
+    new Set(["1"]),
+    "category_id",
+    "food",
+  );
+  assert.equal(result[0].transaction.category_id, "food");
+  assert.deepEqual(result[0].errors, []);
+  assert.equal(result[0].selected, true);
+  assert.equal(result[1], rows[1]);
+  assert.deepEqual(rows, original);
+  assert.equal(
+    bulkEditReviewRows(result, new Set(["1"]), "category_id", null)[0]
+      .transaction.category_id,
+    null,
+  );
+  assert.deepEqual(
+    bulkEditReviewRows(rows, new Set(), "notes", "No edits"),
+    rows,
+  );
+});
+
+test("bulk edits reset expense flags when changing type and clear occurrence when replacing subscriptions", () => {
+  const draft = [
+    {
+      ...rows[0],
+      transaction: {
+        ...rows[0].transaction,
+        type: "Expense",
+        is_refund: true,
+        investment_fee: true,
+        subscription_id: "old",
+        subscription_date: "2026-02-01",
+      },
+    },
+  ];
+  const changed = bulkEditReviewRows(draft, new Set(["1"]), "type", "Income")[0]
+    .transaction;
+  assert.equal(changed.is_refund, false);
+  assert.equal(changed.investment_fee, false);
+  const subscription = bulkEditReviewRows(
+    draft,
+    new Set(["1"]),
+    "subscription_id",
+    "new",
+  )[0].transaction;
+  assert.equal(subscription.subscription_id, "new");
+  assert.equal(subscription.subscription_date, null);
+  assert.deepEqual(
+    bulkEditReviewRows(draft, new Set(["1"]), "tag_ids", ["tag"])[0].transaction
+      .tag_ids,
+    ["tag"],
+  );
+});
 
 test("review ordering uses dates, financial account names for income and expenses, and natural file order", () => {
   const original = structuredClone(rows);

@@ -5,7 +5,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from .auth import login_required, admin_required
 from .models import db, Posting
 from .ledger import (get_record, list_records, public_record, save_record, void_record,
-                     apply_transaction_rules, reconcile_account)
+                     apply_transaction_rules, reconcile_account, _link_subscription)
 from .recurrence import occurrences
 from .validation import ApiError, ACCOUNT_TYPES, INVESTMENT_TYPES, TRANSACTION_TYPES, currency_definitions, date_string
 
@@ -205,8 +205,17 @@ def apply_draft_rules():
             if not valid:
                 raise ApiError(f'Invalid {field} in draft.')
     rules = list_records('rule')
-    return jsonify(transactions=[{key: value for key, value in apply_transaction_rules(row, rules).items()
-                                  if key in FIELDS} for row in rows])
+    transactions = []
+    for row in rows:
+        updated = apply_transaction_rules(row, rules)
+        try:
+            _link_subscription(updated, None)
+        except (ApiError, ValueError, KeyError):
+            # Drafts can be incomplete or have an unavailable explicit occurrence.
+            # Keep rule changes so the user can finish reviewing them.
+            pass
+        transactions.append({key: value for key, value in updated.items() if key in FIELDS})
+    return jsonify(transactions=transactions)
 
 
 @bp.post('/rules/run')

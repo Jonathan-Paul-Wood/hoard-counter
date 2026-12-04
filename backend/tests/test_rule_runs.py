@@ -68,6 +68,58 @@ def test_manual_create_applies_rules_and_draft_execution_is_not_persisted(jobs):
     assert review(client)['rows'] == [original]
 
 
+def test_draft_rules_match_subscriptions_and_tolerate_incomplete_drafts(configured):
+    app, client, headers, _, _, (account, _, _) = configured
+    with app.app_context():
+        destination = system_id('expense')
+        subscription = save_record('subscription', dict(name='Monthly store', type='Expense',
+            source_account_id=account, destination_account_id=destination, currency='USD',
+            amount='15', start_date='2025-03-01', frequency='monthly'), None).id
+        db.session.commit()
+    make_rule(client, headers, 'Note', dict(notes='Reviewed'))
+    draft = dict(type='Expense', date='2025-03-02', amount='15', currency='USD',
+        description='Store', source_account_id=account, destination_account_id=destination)
+    inputs = [draft, {**draft, 'date': ''}, {**draft, 'amount': ''},
+              {**draft, 'subscription_id': subscription, 'subscription_date': '2025-02-01'}]
+    response = client.post('/api/v1/rules/apply-drafts', headers=headers, json={'transactions': inputs})
+    assert response.status_code == 200, response.json
+    matched, invalid_date, invalid_amount, explicit = response.json['transactions']
+    assert matched['subscription_id'] == subscription
+    assert matched['subscription_date'] == '2025-03-01'
+    assert invalid_date['date'] == ''
+    assert invalid_amount['amount'] == ''
+    assert explicit['subscription_date'] == '2025-02-01'
+    assert all(row['notes'] == 'Reviewed' for row in response.json['transactions'])
+    with app.app_context():
+        assert not [record for record in list_records('transaction') if not record.data.get('system')]
+
+
+def test_draft_subscription_matching_avoids_ambiguous_and_fulfilled_occurrences(configured):
+    app, client, headers, _, _, (account, _, _) = configured
+    with app.app_context():
+        destination = system_id('expense')
+        details = dict(type='Expense', source_account_id=account, destination_account_id=destination,
+            currency='USD', amount='15', start_date='2025-03-01', frequency='monthly')
+        first = save_record('subscription', dict(name='First', **details), None).id
+        second = save_record('subscription', dict(name='Second', **details), None).id
+        db.session.commit()
+    draft = dict(type='Expense', date='2025-03-01', amount='15', currency='USD',
+        description='Store', source_account_id=account, destination_account_id=destination)
+    def match(value):
+        response = client.post('/api/v1/rules/apply-drafts', headers=headers, json={'transactions': [value]})
+        assert response.status_code == 200, response.json
+        return response.json['transactions'][0]
+    assert not match(draft).get('subscription_id')
+    make_rule(client, headers, 'Choose first', dict(subscription_id=first))
+    assert match(draft)['subscription_id'] == first
+    # Manual choices take precedence over a rule's subscription action.
+    assert match({**draft, 'subscription_id': second})['subscription_id'] == second
+    with app.app_context():
+        save_record('transaction', {**draft, 'subscription_id': first}, None)
+        db.session.commit()
+    assert not match(draft).get('subscription_date')
+
+
 def test_save_draft_never_approves_selected_rows_then_approve_saves_other_drafts(jobs):
     (app, client, headers, _, _, _), state = jobs
     identity = submit(client, headers)
