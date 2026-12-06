@@ -3,7 +3,7 @@ export type EntityMeta = { id: string; revision: number; last_modified: string; 
 
 export type Account = { id: string; revision: number; last_modified: string; deleted?: boolean; name: string; type: string; account_class: "asset" | "liability" | "income" | "expense" | "equity"; currency: string; opening_balance?: string; opening_date?: string; opening_fx_rate?: string; balance: string; balance_usd?: string | null; signed_balance?: string; signed_balance_usd?: string | null; as_of?: string; valuation_date?: string | null; missing_rate?: boolean; account_number?: string | null; description?: string; closed_on?: string | null; opening_currency?: string; opening_posting_snapshots?: Record<string, unknown> };
 
-export type Transaction = { id: string; revision: number; last_modified: string; deleted?: boolean; source_account_id: string; destination_account_id: string; date: string; amount: string; destination_amount?: string; description: string; type: "Income" | "Expense" | "Transfer"; currency?: string; usd_amount?: string; fx_rate?: string; destination_fx_rate?: string; category_id?: string | null; tag_ids?: Array<string>; notes?: string | null; subscription_id?: string | null; subscription_date?: string | null; is_refund?: boolean; investment_fee?: boolean; destination_currency?: string; destination_usd_amount?: string; posting_snapshots?: Record<string, unknown>; import_sources?: Array<StatementSource>; import_batch_id?: string };
+export type Transaction = { id: string; revision: number; last_modified: string; deleted?: boolean; source_account_id: string; destination_account_id: string; date: string; amount: string; destination_amount?: string; description: string; type: "Income" | "Expense" | "Transfer"; currency?: string; usd_amount?: string; fx_rate?: string; destination_fx_rate?: string; category_id?: string | null; tag_ids?: Array<string>; notes?: string | null; subscription_id?: string | null; subscription_date?: string | null; is_refund?: boolean; investment_fee?: boolean; budget_id?: string | null; destination_currency?: string; destination_usd_amount?: string; posting_snapshots?: Record<string, unknown>; import_sources?: Array<StatementSource>; import_batch_id?: string };
 
 export type Category = { id: string; revision: number; last_modified: string; deleted?: boolean; name: string; color?: string; description?: string };
 
@@ -15,7 +15,7 @@ export type RuleCondition = { field: string; operator: "eq" | "neq" | "contains"
 
 export type Rule = { id: string; revision: number; last_modified: string; deleted?: boolean; name: string; priority?: number; enabled?: boolean; conditions: Array<RuleCondition>; actions: { category_id?: string | null; tag_ids?: Array<string>; notes?: string; subscription_id?: string | null }; match?: "all" | "any" };
 
-export type Budget = { id: string; revision: number; last_modified: string; deleted?: boolean; category_id: string; amount: string; start_date: string; end_date?: string | null; period: "day" | "week" | "month" | "year"; frequency: number };
+export type Budget = { id: string; revision: number; last_modified: string; deleted?: boolean; category_id?: string | null; amount: string; start_date: string; end_date?: string | null; period: "day" | "week" | "month" | "year"; frequency: number; name?: string; closed_on?: string | null; enabled?: boolean; closed?: boolean; contributing?: boolean; status?: string; remaining?: string };
 
 export type Rate = { id: string; revision: number; last_modified: string; deleted?: boolean; currency: string; date: string; rate: string };
 
@@ -99,7 +99,7 @@ export type OcrCapabilities = { transaction_extraction_configured?: boolean; sys
 
 export type StatementSource = { filename: string; document: number; page: number };
 
-export type StatementTransaction = { type: string; date: string; description: string; source_account_id: string; destination_account_id: string; amount: string; currency: string; destination_amount?: string; destination_currency?: string; notes?: string; category_id?: string | null; tag_ids?: Array<string>; is_refund?: boolean; investment_fee?: boolean; subscription_id?: string | null; subscription_date?: string | null };
+export type StatementTransaction = { type: string; date: string; description: string; source_account_id: string; destination_account_id: string; amount: string; currency: string; destination_amount?: string; destination_currency?: string; notes?: string; category_id?: string | null; tag_ids?: Array<string>; is_refund?: boolean; investment_fee?: boolean; budget_id?: string | null; subscription_id?: string | null; subscription_date?: string | null };
 
 export type ExistingTransferCandidate = { id: string; revision: number; transaction: StatementTransaction; sources: Array<StatementSource> };
 
@@ -121,7 +121,7 @@ export type PendingSave = { operation_id: string; approve?: boolean; rows?: Arra
 
 export type AccountInput = { name: string; type: string; account_class?: "asset" | "liability" | "income" | "expense" | "equity"; currency?: string; opening_balance?: string; opening_date?: string; account_number?: string | null; description?: string; closed_on?: string | null; opening_currency?: string };
 
-export type TransactionInput = { source_account_id: string; destination_account_id: string; date: string; amount: string; destination_amount?: string; description: string; type: "Income" | "Expense" | "Transfer"; currency?: string; category_id?: string | null; tag_ids?: Array<string>; notes?: string | null; subscription_id?: string | null; subscription_date?: string | null; is_refund?: boolean; investment_fee?: boolean; destination_currency?: string };
+export type TransactionInput = { source_account_id: string; destination_account_id: string; date: string; amount: string; destination_amount?: string; description: string; type: "Income" | "Expense" | "Transfer"; currency?: string; category_id?: string | null; tag_ids?: Array<string>; notes?: string | null; subscription_id?: string | null; subscription_date?: string | null; is_refund?: boolean; investment_fee?: boolean; budget_id?: string | null; destination_currency?: string };
 
 export type CategoryInput = { name: string; color?: string; description?: string };
 
@@ -129,9 +129,9 @@ export type TagInput = { name: string };
 
 export type SubscriptionInput = { name: string; type?: "Income" | "Expense" | "Transfer"; source_account_id: string; destination_account_id: string; amount: string; currency?: string; start_date: string; end_date?: string | null; frequency?: "daily" | "weekly" | "monthly" | "yearly"; interval?: number; category_id?: string | null; amount_tolerance?: string; day_tolerance?: number; active?: boolean };
 
-export type RuleInput = { name: string; priority?: number; enabled?: boolean; conditions: Array<RuleCondition>; actions: { category_id?: string | null; tag_ids?: Array<string>; notes?: string; subscription_id?: string | null }; match?: "all" | "any" };
+export type RuleInput = { name: string; priority?: number; conditions: Array<RuleCondition>; actions: { category_id?: string | null; tag_ids?: Array<string>; notes?: string; subscription_id?: string | null }; match?: "all" | "any" };
 
-export type BudgetInput = { category_id: string; amount: string; start_date: string; end_date?: string | null; period: "day" | "week" | "month" | "year"; frequency: number };
+export type BudgetInput = { category_id?: string | null; amount: string; start_date: string; end_date?: string | null; period: "day" | "week" | "month" | "year"; frequency: number; name?: string; closed_on?: string | null };
 
 export type RateInput = { currency: string; date: string; rate: string };
 

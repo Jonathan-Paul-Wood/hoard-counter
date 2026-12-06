@@ -50,6 +50,7 @@ const bulkFields = {
   notes: "Notes",
   is_refund: "Refund",
   investment_fee: "Investment fee",
+  budget_id: "Budget",
   subscription_id: "Subscription",
   subscription_date: "Subscription occurrence",
 } satisfies Record<keyof StatementTransaction, string>;

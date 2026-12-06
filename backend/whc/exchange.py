@@ -29,7 +29,7 @@ VERSION = 1
 LIMIT = 100 * 1024 * 1024
 ORDER = ['currency', 'rate', 'category', 'tag', 'account', 'subscription', 'rule', 'budget', 'transaction', 'valuation', 'scenario', 'attachment', 'setting']
 ACCOUNT_FIELDS = ['id', 'name', 'description', 'account_number', 'type', 'account_class', 'currency', 'opening_balance', 'opening_currency', 'opening_date', 'closed_on', 'balance', 'last_modified', 'deleted']
-TRANSACTION_FIELDS = ['id', 'type', 'source_account_id', 'destination_account_id', 'date', 'amount', 'currency', 'destination_amount', 'destination_currency', 'description', 'category_id', 'tag_ids', 'notes', 'subscription_id', 'subscription_date', 'is_refund', 'investment_fee', 'last_modified', 'deleted']
+TRANSACTION_FIELDS = ['id', 'type', 'source_account_id', 'destination_account_id', 'date', 'amount', 'currency', 'destination_amount', 'destination_currency', 'description', 'category_id', 'tag_ids', 'notes', 'budget_id', 'subscription_id', 'subscription_date', 'is_refund', 'investment_fee', 'last_modified', 'deleted']
 READONLY = {'id', 'revision', 'last_modified', 'deleted', 'balance', 'balance_usd', 'signed_balance', 'signed_balance_usd', 'postings', 'missing_rate'}
 
 
@@ -160,7 +160,7 @@ def parse_csv(payload, kind):
                     data[field] = value.lower() in ('true', '1')
             elif field == 'tag_ids':
                 data[field] = json.loads(value or '[]')
-            elif field in ('category_id', 'subscription_id', 'subscription_date', 'account_number', 'closed_on'):
+            elif field in ('category_id', 'budget_id', 'subscription_id', 'subscription_date', 'account_number', 'closed_on'):
                 if value or field in data:
                     data[field] = value or None
             elif value or field in data or field in ('description', 'name'):

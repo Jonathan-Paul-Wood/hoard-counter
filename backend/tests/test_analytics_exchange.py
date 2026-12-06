@@ -42,8 +42,8 @@ def test_dashboard_budgets_refunds_and_report_totals(household):
     create('transactions', dict(source_account_id=system_id('expense'), destination_account_id=account['id'], type='Expense', date='2026-07-16', amount='25', description='Refund', category_id=category['id'], is_refund=True))
     create('budgets', {'start_date': '2026-07-01', 'end_date': '2026-07-31', 'period': 'month', 'frequency': 1, 'category_id': category['id'], 'amount': '150'})
     summary = client.get('/api/v1/budget-summary?month=2026-07').json
-    assert Decimal(summary['total_actual']) == 75
-    assert Decimal(summary['items'][0]['remaining']) == 75
+    assert Decimal(summary['total_actual']) == 0
+    assert Decimal(summary['items'][0]['remaining']) == 150
     data = client.get('/api/v1/reports/data?start=2026-07-01&end=2026-07-31').json
     assert Decimal(data['summary']['expenses']) == 75
     dashboard = client.get('/api/v1/dashboard?start=2026-07-01&end=2026-07-31').json
@@ -70,8 +70,8 @@ def test_all_csv_report_sections_share_totals_and_preserve_audit(household):
     assert next(row for row in sections['transactions'] if row['id'] == purchase['id'])['description'] == "'=1+1"
     assert Decimal(sections['summary'][0]['expenses']) == spending
     assert Decimal(sections['cash-flow'][0]['expenses']) == spending
-    assert Decimal(sections['budgets'][0]['actual']) == spending
-    assert Decimal(sections['budgets'][0]['remaining']) == 75
+    assert Decimal(sections['budgets'][0]['actual']) == 0
+    assert Decimal(sections['budgets'][0]['remaining']) == 150
     assert Decimal(sections['balances'][0]['balance_usd']) == 925
     assert Decimal(sections['net-worth'][0]['net_worth']) == 925
     audit_day = purchase['last_modified'][:10]

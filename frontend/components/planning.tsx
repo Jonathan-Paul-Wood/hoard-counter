@@ -326,14 +326,14 @@ export function Budgets() {
   ).length;
   const visibleBudgets = budgets.items.filter(
     (record) =>
-      (showEnded || !record.end_date || record.end_date >= today()) &&
+      (showEnded || !record.closed) &&
       !excludedCategories.includes(record.category_id),
   );
   return (
     <>
       <PageHead
         title="Budgets and allowances"
-        subtitle="Recurring credits minus category expenses. Balances carry forward after a budget ends."
+        subtitle="Each budget has its own allowance. Only linked expenses reduce it."
         action={
           <>
             <input
@@ -384,10 +384,17 @@ export function Budgets() {
         ) : summary.data.items.length ? (
           <div className="budget-list">
             {summary.data.items.map((item: any) => (
-              <div className="budget-row" key={item.category_id}>
+              <div className="budget-row" key={item.budget_id}>
                 <div className="budget-main">
                   <div className="budget-title">
-                    <strong>{item.name}</strong>
+                    <strong>
+                      {item.name}{" "}
+                      {item.closed
+                        ? "· Closed"
+                        : item.enabled
+                          ? "· Enabled"
+                          : "· Upcoming"}
+                    </strong>
                     <span
                       className={Number(item.remaining) < 0 ? "negative" : ""}
                     >
@@ -406,14 +413,14 @@ export function Budgets() {
         ) : (
           <Empty
             title="No allowances yet"
-            message="Create a budget to start tracking a category."
+            message="Create a budget to start building an allowance."
           />
         )}
       </Panel>
       <Panel
         title="Budget schedules"
         className="budget-schedules"
-        subtitle="One active budget per category at a time. End a schedule to preserve its credits and start another later."
+        subtitle="Budgets can share a category. End contributions to spend the remaining allowance, or set a closing date to close manually."
       >
         <div className="budget-schedule-filters">
           <Button
@@ -421,7 +428,7 @@ export function Budgets() {
             aria-pressed={showEnded}
             onClick={() => setShowEnded((current) => !current)}
           >
-            {showEnded ? "Hide ended budgets" : "Show ended budgets"}
+            {showEnded ? "Hide closed budgets" : "Show closed budgets"}
           </Button>
           <details
             ref={categoryDropdown}
@@ -484,7 +491,9 @@ export function Budgets() {
               <div className="budget-row" key={record.id}>
                 <div className="budget-main">
                   <div className="budget-title">
-                    <strong>{names[record.category_id] || "Category"}</strong>
+                    <strong>
+                      {record.name || names[record.category_id] || "Budget"}
+                    </strong>
                     <span>
                       {money(record.amount)} every {record.frequency}{" "}
                       {record.period}
@@ -499,11 +508,11 @@ export function Budgets() {
                         : "No end date"}
                     </span>
                     <span>
-                      {record.start_date > today()
-                        ? "Upcoming"
-                        : record.end_date && record.end_date < today()
-                          ? "Ended"
-                          : "Active"}
+                      {record.closed
+                        ? "Closed"
+                        : record.enabled
+                          ? "Enabled"
+                          : "Upcoming"}
                     </span>
                   </div>
                 </div>
@@ -531,8 +540,8 @@ export function Budgets() {
             }
             message={
               budgets.items.length
-                ? "Show ended budgets or select more categories to see their schedules."
-                : "Choose a category, amount, and recurrence."
+                ? "Show closed budgets or select more categories to see their schedules."
+                : "Choose an amount and recurrence, and optionally a name and category."
             }
           />
         )}
@@ -638,7 +647,7 @@ function BudgetProjection({
     <Modal
       wide
       title="Budget projection"
-      subtitle="Estimate future allowances using selected budget credits and scheduled subscriptions. Projections are not saved."
+      subtitle="Estimate each allowance using future contributions and recorded transactions linked to that budget. Projections are not saved."
       onClose={onClose}
     >
       <form className="budget-projection-form" onSubmit={calculate}>
@@ -674,8 +683,8 @@ function BudgetProjection({
                   setResult(null);
                 }}
               />
-              {names[b.category_id] || "Category"}: {money(b.amount)} every{" "}
-              {b.frequency} {b.period}
+              {b.name || names[b.category_id] || "Budget"}: {money(b.amount)}{" "}
+              every {b.frequency} {b.period}
               {b.frequency === 1 ? "" : "s"} ({prettyDate(b.start_date)} –{" "}
               {b.end_date ? prettyDate(b.end_date) : "ongoing"})
             </label>
@@ -701,7 +710,7 @@ function BudgetProjection({
         <div className="budget-projection-results" aria-live="polite">
           <h3>Estimated allowances on {prettyDate(result.date)}</h3>
           {result.items.map((item: any) => (
-            <div className="budget-row" key={item.category_id}>
+            <div className="budget-row" key={item.budget_id}>
               <div className="budget-main">
                 <div className="budget-title">
                   <strong>{item.name}</strong>
@@ -718,10 +727,7 @@ function BudgetProjection({
                     Current {money(item.current_allowance)} + credits{" "}
                     {money(item.future_credits)}
                   </span>
-                  <span>
-                    Recorded {money(item.recorded_expenses)} + subscriptions{" "}
-                    {money(item.subscription_expenses)}
-                  </span>
+                  <span>Linked expenses {money(item.recorded_expenses)}</span>
                 </div>
                 {item.warnings.map((warning: string) => (
                   <p className="negative" key={warning}>

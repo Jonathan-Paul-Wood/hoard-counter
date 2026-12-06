@@ -279,7 +279,7 @@ def save_review():
         for field, value in transaction.items():
             valid = (type(value) is bool if field in ('is_refund', 'investment_fee') else
                      isinstance(value, list) and all(isinstance(tag, str) for tag in value) if field == 'tag_ids' else
-                     isinstance(value, str) or (field in ('category_id', 'subscription_id', 'subscription_date') and value is None))
+                     isinstance(value, str) or (field in ('category_id', 'budget_id', 'subscription_id', 'subscription_date') and value is None))
             if not valid:
                 raise ApiError(f'Invalid {field} in draft.')
         # Provenance is server owned; combinations can only consume revision-checked drafts.

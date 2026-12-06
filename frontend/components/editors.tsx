@@ -259,6 +259,7 @@ export function TransactionEditor({
     category_id: "",
     tag_ids: [],
     notes: "",
+    budget_id: "",
     subscription_id: "",
     subscription_date: "",
     is_refund: false,
@@ -267,6 +268,24 @@ export function TransactionEditor({
     ...preset,
     ...record,
   });
+  const [budgets, setBudgets] = useState<Entity[]>([]);
+  const [budgetError, setBudgetError] = useState("");
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const result = await api<any>(`/budget-summary?as_of=${values.date}`);
+      if (active) {
+        setBudgets(result.items);
+        setBudgetError("");
+      }
+    }
+    load().catch((e) => {
+      if (active) setBudgetError(errorMessage(e));
+    });
+    return () => {
+      active = false;
+    };
+  }, [values.date]);
   const [files, setFiles] = useState<{ file: File; kind: string }[]>([]);
   const [attachments, setAttachments] = useState<any[]>(
     record?.attachments || [],
@@ -376,7 +395,12 @@ export function TransactionEditor({
         "destination_account",
       ])
         delete body[key];
-      ["category_id", "subscription_id", "subscription_date"].forEach((k) => {
+      [
+        "category_id",
+        "budget_id",
+        "subscription_id",
+        "subscription_date",
+      ].forEach((k) => {
         if (!body[k]) body[k] = null;
       });
       body.destination_amount =
@@ -599,6 +623,30 @@ export function TransactionEditor({
                   </option>
                 ))}
               </select>
+            </Field>
+            <Field
+              label="Budget"
+              hint="Only linked expenses reduce this budget's allowance."
+            >
+              <select
+                value={values.budget_id || ""}
+                onChange={(e) => put("budget_id", e.target.value)}
+              >
+                <option value="">No budget</option>
+                {budgets
+                  .filter(
+                    (b) =>
+                      (values.type === "Expense" && b.enabled) ||
+                      b.budget_id === values.budget_id,
+                  )
+                  .map((b) => (
+                    <option key={b.budget_id} value={b.budget_id}>
+                      {b.name} · {money(b.remaining)}
+                      {b.closed ? " (closed)" : ""}
+                    </option>
+                  ))}
+              </select>
+              <ErrorBox error={budgetError} />
             </Field>
             <Field label="Subscription">
               <select

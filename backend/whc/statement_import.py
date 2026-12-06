@@ -28,7 +28,7 @@ MAX_UPLOAD = 20 * 1024 * 1024
 MAX_RESPONSE = 2 * 1024 * 1024
 FIELDS = ('type', 'date', 'description', 'source_account_id', 'destination_account_id',
           'amount', 'currency', 'destination_amount', 'destination_currency',
-          'category_id', 'tag_ids', 'notes', 'is_refund', 'investment_fee', 'subscription_id', 'subscription_date')
+          'category_id', 'tag_ids', 'notes', 'is_refund', 'investment_fee', 'budget_id', 'subscription_id', 'subscription_date')
 
 
 def validate_url(value):
@@ -492,7 +492,7 @@ def apply_approval(payload, actor, commit=True):
             elif field == 'tag_ids':
                 valid = isinstance(value, list) and all(isinstance(tag, str) for tag in value)
             else:
-                valid = isinstance(value, str) or (field in ('category_id', 'subscription_id', 'subscription_date') and value is None)
+                valid = isinstance(value, str) or (field in ('category_id', 'budget_id', 'subscription_id', 'subscription_date') and value is None)
             if not valid:
                 raise ApiError(f'Invalid {field} in reviewed transaction.')
         existing = None

@@ -91,7 +91,7 @@ def collection(resource):
                 *(str(record.data.get(key) or '') for key in ('date', 'amount', 'currency', 'notes'))]).casefold()]
         else:
             records = [record for record in records if query in " ".join(str(record.data.get(k) or "") for k in fields).casefold()]
-    for field in ("category_id", "subscription_id", "type", "account_class", "currency", "month"):
+    for field in ("category_id", "subscription_id", "budget_id", "type", "account_class", "currency", "month"):
         if request.args.get(field):
             records = [r for r in records if r.data.get(field) == request.args[field]]
     if request.args.get("tag_id"):
@@ -201,7 +201,7 @@ def apply_draft_rules():
         for field, value in row.items():
             valid = (type(value) is bool if field in ('is_refund', 'investment_fee') else
                      isinstance(value, list) and all(isinstance(tag, str) for tag in value) if field == 'tag_ids' else
-                     isinstance(value, str) or (field in ('category_id', 'subscription_id', 'subscription_date') and value is None))
+                     isinstance(value, str) or (field in ('category_id', 'budget_id', 'subscription_id', 'subscription_date') and value is None))
             if not valid:
                 raise ApiError(f'Invalid {field} in draft.')
     rules = list_records('rule')

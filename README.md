@@ -6,7 +6,7 @@ A private household ledger for budgeting, spending, subscriptions, investment pl
 
 - Individual household logins with administrator/member permissions.
 - Exact-decimal, double-entry transactions, editable history, refunds, native currencies, dated USD conversion rates, and asset/debt balances.
-- Receipts and item images, categories/tags, recurring subscriptions, transaction rules, and recurring category budgets with cumulative allowances and future projections.
+- Receipts and item images, categories/tags, recurring subscriptions, transaction rules, and recurring budgets with independent allowances and explicit transaction links and future projections.
 - Optional OCR Processor / SystemOne connection for background statement, CSV, and receipt imports. Review Imports keeps editable drafts in `pending_transactions`; accepted rows become ledger transactions only when saved.
 - History-based expense forecasts, aggregate investment valuations, cash-flow-adjusted performance, and saved projection scenarios.
 - Filtered CSV/PDF reports, editable CSV templates, previewed UUID/timestamp imports, and complete financial archives with attachments.

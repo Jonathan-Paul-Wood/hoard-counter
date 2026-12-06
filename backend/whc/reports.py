@@ -43,7 +43,7 @@ def report_data(filters):
     balance = balance_summary(end, filters)
     event_query = db.select(AuditEvent).where(AuditEvent.created_at >= filters['start'], AuditEvent.created_at < (end.fromordinal(end.toordinal() + 1)).isoformat()).order_by(AuditEvent.created_at)
     events = db.session.scalars(event_query).all()
-    if any(filters.get(k) for k in ('account_id', 'type', 'category_id', 'tag_id', 'subscription_id', 'currency', 'account_type')):
+    if any(filters.get(k) for k in ('account_id', 'type', 'category_id', 'tag_id', 'budget_id', 'subscription_id', 'currency', 'account_type')):
         def relevant(event):
             for state in (event.before, event.after):
                 if not isinstance(state, dict):
@@ -60,7 +60,7 @@ def report_data(filters):
                     continue
                 if filters.get('currency') and not any(account_records.get(key, {}).get('currency') == filters['currency'] for key in pair):
                     continue
-                if any(filters.get(key) and state.get(key) != filters[key] for key in ('type', 'category_id', 'subscription_id')):
+                if any(filters.get(key) and state.get(key) != filters[key] for key in ('type', 'category_id', 'budget_id', 'subscription_id')):
                     continue
                 if filters.get('tag_id') and filters['tag_id'] not in state.get('tag_ids', []):
                     continue
@@ -108,8 +108,8 @@ def csv_report():
         fields = ['month', 'income', 'expenses', 'returns', 'net', 'currency']
         rows = [{**row, 'currency': 'USD'} for row in report['monthly_trend']]
     elif section == 'budgets':
-        fields = ['month', 'category_id', 'name', 'budget', 'actual', 'remaining', 'currency', 'scope']
-        rows = [{**row, 'month': month['month'], 'currency': 'USD', 'scope': 'Cumulative allowance as of date; tracked categories'} for month in report['budgets'] for row in month['items']]
+        fields = ['month', 'budget_id', 'category_id', 'name', 'budget', 'actual', 'remaining', 'currency', 'scope']
+        rows = [{**row, 'month': month['month'], 'currency': 'USD', 'scope': 'Cumulative independent budget allowance as of date'} for month in report['budgets'] for row in month['items']]
     elif section == 'balances':
         fields = ['id', 'name', 'type', 'account_class', 'currency', 'balance', 'balance_usd', 'missing_rate', 'as_of']
         rows = [{**row, 'as_of': report['end']} for row in report['accounts']]
@@ -200,7 +200,7 @@ def build_pdf(report):
         for row in month['items']:
             budget_rows.append([month['month'] + ' / ' + row['name']] + [dollars(row[k]) for k in ('budget', 'actual', 'remaining')])
     if len(budget_rows) > 1:
-        story.extend([Spacer(1, 12), p('Budget allowance snapshots', 'Heading2'), p('Allowances are cumulative through each month end or the report end date; only budgeted categories are tracked.', 'Normal'), Spacer(1, 5), table(budget_rows, [232, 100, 100, 100])])
+        story.extend([Spacer(1, 12), p('Budget allowance snapshots', 'Heading2'), p('Allowances are cumulative through each month end or the report end date; only explicitly linked transactions consume allowances.', 'Normal'), Spacer(1, 5), table(budget_rows, [232, 100, 100, 100])])
     story.extend([Spacer(1, 12), p('Transactions', 'Heading2')])
     if report['transactions']:
         rows = [['Date / type', 'Description / accounts', 'Category', 'USD']]

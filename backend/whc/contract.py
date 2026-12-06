@@ -43,6 +43,13 @@ SCHEMAS = {
     'Attachment': obj({**META, 'transaction_id': ID, 'filename': string(), 'mime_type': string(), 'kind': string(enum=['receipt', 'item']), 'size': {'type': 'integer'}, 'sha256': string()}, ['id', 'revision', 'last_modified', 'transaction_id', 'filename', 'kind']),
 }
 
+SCHEMAS['Transaction']['properties']['budget_id'] = {'anyOf': [ID, {'type': 'null'}]}
+SCHEMAS['Budget']['required'].remove('category_id')
+SCHEMAS['Budget']['properties'].update(name=string(maxLength=160), category_id={'anyOf': [ID, {'type': 'null'}]},
+    closed_on={'anyOf': [DAY, {'type': 'null'}]}, enabled={'type': 'boolean', 'readOnly': True},
+    closed={'type': 'boolean', 'readOnly': True}, contributing={'type': 'boolean', 'readOnly': True},
+    status=string(readOnly=True), remaining={**MONEY, 'readOnly': True})
+
 # Administrative and action interfaces are intentionally distinct from revisioned records.
 SCHEMAS.update({
     'LoginCredentials': obj({'username': string(), 'password': string(maxLength=256)}, ['username', 'password']),
@@ -108,7 +115,7 @@ SCHEMAS.update({
     'StatementApproval': obj({'batch_id': ID, 'rows': {'type': 'array', 'items': ref('StatementRow'), 'minItems': 1, 'maxItems': 500}}, ['batch_id', 'rows']),
     'StatementImportResult': obj({'transaction_ids': {'type': 'array', 'items': ID}, 'total': {'type': 'integer'}, 'created_count': {'type': 'integer'}, 'updated_count': {'type': 'integer'}, 'updated_transaction_ids': {'type': 'array', 'items': ID}}, ['transaction_ids', 'total']),
 })
-SCHEMAS['StatementTransaction']['properties'].update(subscription_id={'anyOf': [ID, {'type': 'null'}]}, subscription_date={'anyOf': [string(), {'type': 'null'}]})
+SCHEMAS['StatementTransaction']['properties'].update(budget_id={'anyOf': [ID, {'type': 'null'}]}, subscription_id={'anyOf': [ID, {'type': 'null'}]}, subscription_date={'anyOf': [string(), {'type': 'null'}]})
 SCHEMAS['StatementRow']['properties'].update(revision={'type': 'integer', 'minimum': 1}, combined_ids={'type': 'array', 'items': ID}, submission_id=ID, created_at=string())
 SCHEMAS.update({
     'ImportJobFile': obj({'job_id': string(), 'run_id': ID, 'filename': string(),
@@ -138,7 +145,7 @@ def specification():
         return value
     for plural, name in [('accounts', 'Account'), ('transactions', 'Transaction'), ('categories', 'Category'), ('tags', 'Tag'), ('subscriptions', 'Subscription'), ('rules', 'Rule'), ('budgets', 'Budget'), ('rates', 'Rate'), ('valuations', 'Valuation'), ('scenarios', 'Scenario'), ('currencies', 'Currency')]:
         writable = deepcopy(schemas[name])
-        for key in ('id', 'revision', 'last_modified', 'deleted', 'balance', 'balance_usd', 'signed_balance', 'signed_balance_usd', 'as_of', 'valuation_date', 'missing_rate', 'usd_amount', 'opening_fx_rate', 'fx_rate', 'destination_fx_rate', 'import_sources', 'import_batch_id'):
+        for key in ('id', 'revision', 'last_modified', 'deleted', 'balance', 'balance_usd', 'signed_balance', 'signed_balance_usd', 'as_of', 'valuation_date', 'missing_rate', 'usd_amount', 'opening_fx_rate', 'fx_rate', 'destination_fx_rate', 'import_sources', 'import_batch_id', 'enabled', 'closed', 'contributing', 'status', 'remaining'):
             writable['properties'].pop(key, None)
         writable['required'] = [key for key in writable['required'] if key in writable['properties']]
         if name == 'Account':
@@ -151,7 +158,7 @@ def specification():
         schemas[name + 'Input'] = writable
         item_schema = ref('CurrencyDefinition' if name == 'Currency' else 'Journal' if name == 'Transaction' else name)
         paths['/' + plural] = {'get': operation('List ' + plural, obj({'items': {'type': 'array', 'items': item_schema}, 'total': {'type': 'integer'}, 'page': {'type': 'integer'}, 'page_size': {'type': 'integer'}}, ['items', 'total', 'page', 'page_size'])), 'post': operation('Create ' + name.lower(), ref(name), ref(name + 'Input'), 'post')}
-        paths['/' + plural]['get']['parameters'] = [{'name': k, 'in': 'query', 'schema': {'type': 'integer'} if k in ('page', 'page_size') else string()} for k in ('page', 'page_size', 'q', 'start', 'end', 'account_id', 'category_id', 'tag_id', 'currency', 'type', 'subscription_id', 'month')]
+        paths['/' + plural]['get']['parameters'] = [{'name': k, 'in': 'query', 'schema': {'type': 'integer'} if k in ('page', 'page_size') else string()} for k in ('page', 'page_size', 'q', 'start', 'end', 'account_id', 'category_id', 'tag_id', 'currency', 'type', 'subscription_id', 'budget_id', 'month')]
         patch = deepcopy(writable)
         if name == 'Account':
             patch['properties']['currency_change'] = string(enum=['keep', 'relabel'], description='Required when changing currency. Keep historical currencies, or relabel linked transaction sides, opening amounts, valuations, and reconciliations without changing amounts. Future reports reflect changes; exported files remain unchanged.')
@@ -185,7 +192,7 @@ def specification():
     for route, schema in [('budget-projections', obj({'date': DAY, 'budget_ids': {'type': 'array', 'items': ID}}, ['date', 'budget_ids'])), ('projections', ref('ProjectionRequest')), ('imports/commit', obj({'token': ID}, ['token']))]:
         paths['/' + route] = {'post': operation(route, request_schema=schema, method='post')}
     for route, mime in [('reports/csv', 'text/csv'), ('reports/pdf', 'application/pdf'), ('exports', 'application/zip')]:
-        paths['/' + route] = {'get': {'summary': 'Download ' + route, 'responses': {'200': {'description': 'File download', 'content': {mime: {'schema': string(format='binary')}}}}, 'parameters': [{'name': key, 'in': 'query', 'schema': string()} for key in ('start', 'end', 'account_id', 'type', 'category_id', 'tag_id', 'subscription_id', 'currency', 'account_type', 'format')]}}
+        paths['/' + route] = {'get': {'summary': 'Download ' + route, 'responses': {'200': {'description': 'File download', 'content': {mime: {'schema': string(format='binary')}}}}, 'parameters': [{'name': key, 'in': 'query', 'schema': string()} for key in ('start', 'end', 'account_id', 'type', 'category_id', 'tag_id', 'budget_id', 'subscription_id', 'currency', 'account_type', 'format')]}}
     for route, properties in [('imports/preview', {'file': string(format='binary'), 'kind': string(enum=['accounts', 'transactions', 'archive', 'firefly'])}), ('attachments', {'file': string(format='binary'), 'transaction_id': ID, 'kind': string(enum=['receipt', 'item'])})]:
         op = operation(route, ref('ImportPreview' if route == 'imports/preview' else 'Attachment'), method='post', status='200' if route == 'imports/preview' else '201')
         op['requestBody'] = {'required': True, 'content': {'multipart/form-data': {'schema': obj(properties, ['file'] if route == 'imports/preview' else ['file', 'transaction_id'])}}}
@@ -225,7 +232,7 @@ def specification():
     paths['/accounts/{id}/reconcile'] = {'parameters': [id_parameter], 'post': operation('Record balance reconciliation', ref('ReconciliationResult'), ref('ReconciliationInput'), 'post')}
     occurrences = operation('List expected subscription occurrences', obj({'items': {'type': 'array', 'items': ref('SubscriptionOccurrence')}}, ['items']))
     occurrences['parameters'] = [query('start', DAY), query('end', DAY)]
-    paths['/budgets/{id}/projection'] = {'parameters': [id_parameter], 'get': operation('Project category allowance', request_schema=None)}
+    paths['/budgets/{id}/projection'] = {'parameters': [id_parameter], 'get': operation('Project budget allowance', request_schema=None)}
     paths['/budgets/{id}/projection']['get']['parameters'] = [{'name': 'date', 'in': 'query', 'required': True, 'schema': DAY}]
     paths['/subscriptions/{id}/occurrences'] = {'parameters': [id_parameter], 'get': occurrences}
     paths['/ocr/test'] = {'post': operation('Test saved OCR Processor connection (administrator)', ref('OcrCapabilities'), method='post')}
@@ -255,7 +262,7 @@ def specification():
     paths['/meta'] = {'get': operation('Read available account types, currencies, and hoard defaults', obj({'account_types': {'type': 'array', 'items': string()}, 'investment_account_types': {'type': 'array', 'items': string()}, 'transaction_types': {'type': 'array', 'items': string()}, 'account_classes': {'type': 'array', 'items': string()}, 'currencies': {'type': 'array', 'items': ref('CurrencyDefinition')}, 'timezone': string(), 'default_currency': string(enum=['USD'])}, ['account_types', 'investment_account_types', 'transaction_types', 'account_classes', 'currencies', 'timezone', 'default_currency']))}
     paths['/openapi.json'] = {'get': operation('Read this OpenAPI contract')}
     paths['/health'] = {'servers': [{'url': '/api'}], 'get': {'summary': 'Check schema and database readiness', 'security': [], 'responses': {'200': {'description': 'Ready', 'content': {'application/json': {'schema': obj({'status': string(enum=['ok']), 'schema': string()}, ['status', 'schema'])}}}, '503': {'description': 'Migration required or database unavailable', 'content': {'application/json': {'schema': obj({'status': string(enum=['unhealthy']), 'reason': string()}, ['status', 'reason'])}}}}}}
-    filters = [query(key, DAY if key in ('start', 'end') else ID if key.endswith('_id') else string()) for key in ('start', 'end', 'account_id', 'type', 'category_id', 'tag_id', 'subscription_id', 'currency', 'account_type')]
+    filters = [query(key, DAY if key in ('start', 'end') else ID if key.endswith('_id') else string()) for key in ('start', 'end', 'account_id', 'type', 'category_id', 'tag_id', 'budget_id', 'subscription_id', 'currency', 'account_type')]
     for route in ('dashboard', 'reports/data', 'reports/csv', 'reports/pdf'):
         paths['/' + route]['get']['parameters'] = deepcopy(filters)
     paths['/reports/csv']['get']['parameters'].append(query('section', string(enum=['transactions', 'summary', 'cash-flow', 'budgets', 'balances', 'net-worth', 'audit'], default='transactions')))

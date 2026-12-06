@@ -67,7 +67,7 @@ def transaction_records(filters=None):
         pair = [row.get('source_account_id'), row.get('destination_account_id')]
         if filters.get('account_id') and filters['account_id'] not in pair:
             continue
-        if any(filters.get(key) and row.get(key) != filters[key] for key in ('type', 'category_id', 'subscription_id')):
+        if any(filters.get(key) and row.get(key) != filters[key] for key in ('type', 'category_id', 'subscription_id', 'budget_id')):
             continue
         if filters.get('tag_id') and filters['tag_id'] not in row.get('tag_ids', []):
             continue
@@ -162,34 +162,30 @@ def dashboard():
     return jsonify(**balances, **summary['summary'], category_spending=summary['category_spending'], monthly_trend=summary['monthly_trend'], start=args['start'], end=args['end'])
 
 
-def allowance_summary(as_of):
-    from .budgets import credited
-    budgets = list_records('budget')
-    rows = transaction_records({'end': as_of.isoformat()})
-    actuals = {r['category_id']: dec(r['amount']) for r in summarize(
-        rows)['category_spending']}
+def allowance_summary(as_of, exclude_transaction_id=None):
+    from .budgets import credited, budget_state
+    rows = [row for row in transaction_records({'end': as_of.isoformat()})
+            if row['id'] != exclude_transaction_id]
     start = month_start(as_of)
     end = as_of.replace(day=calendar.monthrange(as_of.year, as_of.month)[1])
-    monthly_actuals = {}
-    for row in rows:
-        if row['date'] >= start.isoformat():
-            key = row.get('category_id')
-            monthly_actuals[key] = monthly_actuals.get(key, ZERO) + expense_amount(row)
-    credits, monthly_credits = {}, {}
-    for record in budgets:
-        key = record.data['category_id']
-        credits[key] = credits.get(key, ZERO) + credited(record.data, as_of)
-        before_month = credited(record.data, start - timedelta(days=1)) if start > date.min else ZERO
-        monthly_credits[key] = monthly_credits.get(key, ZERO) + credited(record.data, end) - before_month
     names = {r.id: r.data['name'] for r in list_records('category')}
-    items = [dict(category_id=key, name=names.get(key, 'Uncategorized'),
-                  budget=text(credits.get(key, ZERO)), actual=text(actuals.get(key, ZERO)),
-                  monthly_budget=text(monthly_credits.get(key, ZERO)),
-                  monthly_actual=text(monthly_actuals.get(key, ZERO)),
-                  remaining=text(credits.get(key, ZERO) - actuals.get(key, ZERO)))
-             for key in credits]
-    total_budget, total_actual = sum(credits.values(), ZERO), sum((actuals.get(key, ZERO) for key in credits), ZERO)
-    return dict(as_of=as_of.isoformat(), items=sorted(items, key=lambda r: r['name']),
+    items = []
+    for record in list_records('budget'):
+        data = record.data
+        linked = [row for row in rows if row.get('budget_id') == record.id]
+        actual = sum((expense_amount(row) for row in linked), ZERO)
+        monthly_actual = sum((expense_amount(row) for row in linked if row['date'] >= start.isoformat()), ZERO)
+        credits = credited(data, as_of)
+        before = credited(data, start - timedelta(days=1)) if start > date.min else ZERO
+        remaining = credits - actual
+        items.append(dict(budget_id=record.id, category_id=data.get('category_id'),
+                          name=data.get('name') or names.get(data.get('category_id'), 'Budget'),
+                          budget=text(credits), actual=text(actual), remaining=text(remaining),
+                          monthly_budget=text(credited(data, end) - before), monthly_actual=text(monthly_actual),
+                          **budget_state(data, remaining, as_of)))
+    total_budget = sum((dec(item['budget']) for item in items), ZERO)
+    total_actual = sum((dec(item['actual']) for item in items), ZERO)
+    return dict(as_of=as_of.isoformat(), items=sorted(items, key=lambda r: (r['name'], r['budget_id'])),
                 total_budget=text(total_budget), total_actual=text(total_actual),
                 total_allowance=text(total_budget - total_actual))
 
@@ -209,42 +205,18 @@ def budgets_summary():
     return jsonify(allowance_summary(as_of))
 
 
-def category_projection(category, selected, as_of, target):
+def single_budget_projection(budget, as_of, target):
     from .budgets import credited
-    current = next(r for r in allowance_summary(as_of)['items'] if r['category_id'] == category)
-    credits = sum((credited(r.data, target) - credited(r.data, as_of)
-                   for r in selected if r.data['category_id'] == category), ZERO)
-    rows = transaction_records({'end': target.isoformat()})
-    recorded = sum((expense_amount(r) for r in rows if r.get('category_id') == category
-                    and r['date'] > as_of.isoformat()), ZERO)
-    # A linked occurrence is represented by its actual transaction, even when its
-    # payment date or category differs from the subscription's expected values.
-    fulfilled = {(r.data.get('subscription_id'), r.data.get('subscription_date'))
-                 for r in list_records('transaction') if r.data.get('subscription_id')
-                 and r.data['date'] <= target.isoformat()}
-    due, warnings = [], []
-    for record in list_records('subscription'):
-        sub = record.data
-        if sub.get('category_id') != category or sub.get('type', 'Expense') != 'Expense':
-            continue
-        dates = [dt for dt in occurrences(sub, as_of, target)
-                 if dt > as_of and (record.id, dt.isoformat()) not in fulfilled]
-        if not dates:
-            continue
-        try:
-            amount = dec(sub['amount']) * rate_for(sub.get('currency', 'USD'), as_of.isoformat())
-        except (ValueError, LookupError, ApiError) as exc:
-            warnings.append(f"{sub.get('name', record.id)}: {exc}")
-            continue
-        due.extend(dict(subscription_id=record.id, name=sub['name'], date=dt.isoformat(),
-                        amount=text(amount)) for dt in dates)
-    subscriptions = sum((dec(r['amount']) for r in due), ZERO)
-    return dict(category_id=category, as_of=as_of.isoformat(), date=target.isoformat(),
-                   current_allowance=current['remaining'], future_credits=text(credits),
-                   recorded_expenses=text(recorded), subscription_expenses=text(subscriptions),
-                   projected_allowance=text(dec(current['remaining']) + credits - recorded - subscriptions),
-                   occurrences=sorted(due, key=lambda r: (r['date'], r['name'])),
-                   warnings=warnings, incomplete=bool(warnings))
+    current = next(r for r in allowance_summary(as_of)['items'] if r['budget_id'] == budget.id)
+    credits = credited(budget.data, target) - credited(budget.data, as_of)
+    recorded = sum((expense_amount(r) for r in transaction_records({'end': target.isoformat()})
+                    if r.get('budget_id') == budget.id and r['date'] > as_of.isoformat()), ZERO)
+    # A subscription's category cannot assign its future payment to a budget.
+    return dict(budget_id=budget.id, category_id=budget.data.get('category_id'), name=current['name'],
+                as_of=as_of.isoformat(), date=target.isoformat(), current_allowance=current['remaining'],
+                future_credits=text(credits), recorded_expenses=text(recorded), subscription_expenses='0',
+                projected_allowance=text(dec(current['remaining']) + credits - recorded),
+                occurrences=[], warnings=[], incomplete=False)
 
 
 @bp.post('/budget-projections')
@@ -261,10 +233,7 @@ def budget_projections():
     if not isinstance(ids, list) or any(not isinstance(key, str) for key in ids):
         raise ApiError('budget_ids must be an array of budget IDs')
     selected = [get_record('budget', key) for key in dict.fromkeys(ids)]
-    names = {r.id: r.data['name'] for r in list_records('category')}
-    items = [dict(name=names.get(category, 'Uncategorized'),
-                  **category_projection(category, selected, as_of, target))
-             for category in sorted({r.data['category_id'] for r in selected})]
+    items = [single_budget_projection(budget, as_of, target) for budget in selected]
     return jsonify(as_of=as_of.isoformat(), date=target.isoformat(), items=items,
                    incomplete=any(r['incomplete'] for r in items))
 
@@ -277,8 +246,7 @@ def budget_projection(budget_id):
     target = date.fromisoformat(date_string(request.args.get('date'), 'date'))
     if target <= as_of:
         raise ApiError('Projection date must be in the future')
-    selected = [r for r in list_records('budget') if r.data['category_id'] == budget.data['category_id']]
-    return jsonify(category_projection(budget.data['category_id'], selected, as_of, target))
+    return jsonify(single_budget_projection(budget, as_of, target))
 
 
 def forecast(horizon='month', as_of=None):

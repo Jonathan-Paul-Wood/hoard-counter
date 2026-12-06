@@ -254,11 +254,17 @@ export function useFields(resource: string): FieldSpec[] {
       },
     ],
     budgets: [
+      { name: "name", label: "Budget name", maxLength: 160 },
+      {
+        name: "closed_on",
+        label: "Close budget on",
+        type: "date",
+        hint: "Stops contributions and disables new links from this date. Clear to reopen.",
+      },
       {
         name: "category_id",
         label: "Category",
         type: "select",
-        required: true,
         options: categoryOptions,
       },
       {
@@ -476,7 +482,7 @@ export function DeleteDialog({
         {resource === "transactions"
           ? "This removes the transaction from active balances and reports. Its original values remain in the audit history."
           : resource === "budgets"
-            ? "Deleting this budget removes all of its credits and recalculates the category allowance. To preserve past credits, edit the budget's end date instead."
+            ? "Deleting this budget removes all of its credits and removes its allowance. Linked budgets must be retained. Use a closing date to stop contributions and links."
             : resource === "accounts"
               ? `Remove “${record.name}” from active accounts? Only unused accounts with a zero opening balance can be removed. Audit history is retained; linked records must be unlinked first.`
               : `Remove “${record.name || record.description || record.date || "this record"}”? Records in use may need to be unlinked first.`}
@@ -636,6 +642,11 @@ export function TransactionTable({
                 </button>
                 <div className="cell-sub">
                   <TypeBadge type={t.type} refund={t.is_refund} />
+                  {t.budget_id && (
+                    <span className="recurring-dot" title="Linked to budget">
+                      Budget
+                    </span>
+                  )}
                   {t.subscription_id && (
                     <span
                       className="recurring-dot"

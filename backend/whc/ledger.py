@@ -91,6 +91,11 @@ def public_record(record):
     result = record.to_dict()
     if record.kind == "category":
         result.setdefault("description", "")
+    if record.kind == "budget":
+        from .analytics import allowance_summary, today
+        state = next((row for row in allowance_summary(today())['items'] if row['budget_id'] == record.id), None)
+        if state:
+            result.update({key: state[key] for key in ('enabled', 'closed', 'contributing', 'status', 'remaining')})
     if record.kind == "account":
         as_of = datetime.now(ZoneInfo(current_app.config.get("HOUSEHOLD_TIMEZONE", "America/New_York"))).date().isoformat()
         balance = account_balance(record.id, through=as_of)
@@ -241,6 +246,10 @@ def _validate_transaction(data, existing=None, preserve_snapshots=False, histori
     data["tag_ids"] = list(dict.fromkeys(tag_ids))
     for tag_id in data["tag_ids"]:
         get_record("tag", tag_id, historical)
+    if data.get("budget_id"):
+        budget = get_record("budget", data["budget_id"], historical)
+        if data["type"] != "Expense":
+            raise ApiError("Only expenses and refunds may link to a budget")
     if data.get("subscription_id"):
         get_record("subscription", data["subscription_id"], historical)
     if data.get("subscription_date"):
@@ -305,13 +314,12 @@ def _validate(kind, data, existing, preserve_snapshots=False, historical=False):
         frequency = data.get("frequency")
         if isinstance(frequency, bool) or not isinstance(frequency, int) or frequency < 1:
             raise ApiError("Budget frequency must be a positive integer")
-        _reference(data, "category_id", "category", True, historical)
-        if not historical:
-            for other in list_records("budget"):
-                if other.id == (existing.id if existing else None) or other.data["category_id"] != data["category_id"]:
-                    continue
-                if data["start_date"] <= (other.data.get("end_date") or "9999-12-31") and other.data["start_date"] <= (data["end_date"] or "9999-12-31"):
-                    raise ApiError("This category already has a budget active during these dates", 409, "budget_overlap")
+        _reference(data, "category_id", "category", include_deleted=historical)
+        if data.get("name"):
+            required_text(data, "name", 160)
+        data["closed_on"] = date_string(data["closed_on"], "closed_on") if data.get("closed_on") else None
+        if data["closed_on"] and data["closed_on"] < data["start_date"]:
+            raise ApiError("Budget close date precedes its start")
         data["amount"] = amount(data.get("amount"), "USD")
         if decimal(data["amount"]) < 0:
             raise ApiError("Budget amount cannot be negative")
@@ -655,6 +663,15 @@ def save_record(kind, data, actor, record_id=None, expected_revision=None, origi
             _validate_archived_transaction(merged, existing)
         if not explicit_unlink and not incoming.get("deleted") and (apply_rules or merged.get("subscription_id")) and (not existing or any(merged.get(k) != existing.data.get(k) for k in ("subscription_id", "subscription_date", "amount", "date", "source_account_id", "destination_account_id"))):
             _link_subscription(merged, rid)
+    if (kind == "transaction" and merged.get("budget_id") and not historical
+            and not (origin == "import" and not apply_rules)
+            and (not existing or any(merged.get(key) != existing.data.get(key) for key in ("budget_id", "date")))):
+        from .analytics import allowance_summary
+        when = date.fromisoformat(merged["date"])
+        state = next(row for row in allowance_summary(when, existing.id if existing else None)['items']
+                     if row['budget_id'] == merged['budget_id'])
+        if not state['enabled']:
+            raise ApiError("This budget is not enabled on the transaction date", 409, "budget_closed")
     record = existing or Record(id=rid or new_id(), kind=kind)
     if not existing:
         db.session.add(record)
@@ -770,8 +787,8 @@ def void_record(kind, record_id, actor, expected_revision=None, origin="manual",
         raise ApiError("This account is referenced by a rule", 409)
     if kind == "currency" and _currency_referenced(record.data["code"]):
         raise ApiError("This currency is still in use", 409)
-    if kind in ("category", "tag", "subscription"):
-        field = {"category": "category_id", "tag": "tag_ids", "subscription": "subscription_id"}[kind]
+    if kind in ("category", "tag", "subscription", "budget"):
+        field = {"category": "category_id", "tag": "tag_ids", "subscription": "subscription_id", "budget": "budget_id"}[kind]
         if any(record.id == r.data.get(field) or (isinstance(r.data.get(field), list) and record.id in r.data[field]) for r in list_records("transaction") + list_records("budget") + list_records("subscription")):
             raise ApiError("This record is still referenced; remove those links first", 409)
     before = record.to_dict()

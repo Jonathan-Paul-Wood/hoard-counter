@@ -223,6 +223,13 @@
             }
           },
           {
+            "name": "budget_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "month",
             "in": "query",
             "schema": {
@@ -1007,6 +1014,13 @@
             }
           },
           {
+            "name": "budget_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "month",
             "in": "query",
             "schema": {
@@ -1499,6 +1513,17 @@
                   "investment_fee": {
                     "type": "boolean"
                   },
+                  "budget_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "destination_currency": {
                     "type": "string",
                     "description": "Defaults to the destination account currency."
@@ -1852,6 +1877,13 @@
           },
           {
             "name": "subscription_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "budget_id",
             "in": "query",
             "schema": {
               "type": "string"
@@ -2587,6 +2619,13 @@
             }
           },
           {
+            "name": "budget_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "month",
             "in": "query",
             "schema": {
@@ -3302,6 +3341,13 @@
           },
           {
             "name": "subscription_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "budget_id",
             "in": "query",
             "schema": {
               "type": "string"
@@ -4130,6 +4176,13 @@
             }
           },
           {
+            "name": "budget_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "month",
             "in": "query",
             "schema": {
@@ -4497,9 +4550,6 @@
                   },
                   "priority": {
                     "type": "integer"
-                  },
-                  "enabled": {
-                    "type": "boolean"
                   },
                   "conditions": {
                     "type": "array",
@@ -4908,6 +4958,13 @@
             }
           },
           {
+            "name": "budget_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "month",
             "in": "query",
             "schema": {
@@ -5271,8 +5328,15 @@
                 "type": "object",
                 "properties": {
                   "category_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "amount": {
                     "type": "string",
@@ -5306,6 +5370,21 @@
                   "frequency": {
                     "type": "integer",
                     "minimum": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "closed_on": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "revision": {
                     "type": "integer"
@@ -5656,6 +5735,13 @@
           },
           {
             "name": "subscription_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "budget_id",
             "in": "query",
             "schema": {
               "type": "string"
@@ -6385,6 +6471,13 @@
           },
           {
             "name": "subscription_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "budget_id",
             "in": "query",
             "schema": {
               "type": "string"
@@ -7143,6 +7236,13 @@
           },
           {
             "name": "subscription_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "budget_id",
             "in": "query",
             "schema": {
               "type": "string"
@@ -9115,6 +9215,15 @@
             }
           },
           {
+            "name": "budget_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "subscription_id",
             "in": "query",
             "required": false,
@@ -9662,6 +9771,15 @@
           },
           {
             "name": "tag_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "budget_id",
             "in": "query",
             "required": false,
             "schema": {
@@ -11208,6 +11326,15 @@
             }
           },
           {
+            "name": "budget_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "subscription_id",
             "in": "query",
             "required": false,
@@ -11316,6 +11443,15 @@
           },
           {
             "name": "tag_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "budget_id",
             "in": "query",
             "required": false,
             "schema": {
@@ -12758,7 +12894,7 @@
         }
       ],
       "get": {
-        "summary": "Project category allowance",
+        "summary": "Project budget allowance",
         "responses": {
           "200": {
             "description": "Success",
@@ -14879,6 +15015,17 @@
           "investment_fee": {
             "type": "boolean"
           },
+          "budget_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "destination_currency": {
             "type": "string",
             "description": "Defaults to the destination account currency."
@@ -15241,8 +15388,15 @@
             "type": "boolean"
           },
           "category_id": {
-            "type": "string",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "amount": {
             "type": "string",
@@ -15276,13 +15430,49 @@
           "frequency": {
             "type": "integer",
             "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "closed_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "closed": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "contributing": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "status": {
+            "type": "string",
+            "readOnly": true
+          },
+          "remaining": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "description": "Exact decimal string. Never send a JSON floating-point number.",
+            "readOnly": true
           }
         },
         "required": [
           "id",
           "revision",
           "last_modified",
-          "category_id",
           "amount",
           "start_date",
           "period",
@@ -16602,6 +16792,17 @@
           "investment_fee": {
             "type": "boolean"
           },
+          "budget_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "subscription_id": {
             "anyOf": [
               {
@@ -17164,6 +17365,17 @@
           "investment_fee": {
             "type": "boolean"
           },
+          "budget_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "destination_currency": {
             "type": "string",
             "description": "Defaults to the destination account currency."
@@ -17308,9 +17520,6 @@
           "priority": {
             "type": "integer"
           },
-          "enabled": {
-            "type": "boolean"
-          },
           "conditions": {
             "type": "array",
             "items": {
@@ -17374,8 +17583,15 @@
         "type": "object",
         "properties": {
           "category_id": {
-            "type": "string",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "amount": {
             "type": "string",
@@ -17409,10 +17625,24 @@
           "frequency": {
             "type": "integer",
             "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "closed_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
-          "category_id",
           "amount",
           "start_date",
           "period",
