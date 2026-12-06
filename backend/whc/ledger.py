@@ -436,6 +436,8 @@ def rule_matches(rule, data):
             except ApiError:
                 values.append(False)
                 continue
+        if isinstance(actual, str) and isinstance(expected, str):
+            actual, expected = actual.casefold(), expected.casefold()
         values.append({"eq": lambda: actual == expected, "neq": lambda: actual != expected,
                        "contains": lambda: str(expected).casefold() in str(actual or "").casefold(),
                        "gte": lambda: actual >= expected, "lte": lambda: actual <= expected}[operator]())

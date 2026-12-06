@@ -26,7 +26,7 @@ Transaction, opening-balance, and valuation conversion snapshots retain historic
 
 ## Subscriptions, rules, and forecasts
 
-Subscriptions are expectations, not ledger transactions. Recurrence preserves the original day anchor when a short month clamps a due date. Creation rules run by priority, then occurrence matching uses accounts, currency, amount tolerance, and the due-date window. Explicit links win; ambiguous matches are suggested for manual selection. One active transaction may fulfill an occurrence.
+Subscriptions are expectations, not ledger transactions. Recurrence preserves the original day anchor when a short month clamps a due date. Rule string equality, inequality, and substring matching ignore case (including Unicode case variants); amounts use exact numeric comparisons and tags use membership. Creation rules run by priority, then occurrence matching uses accounts, currency, amount tolerance, and the due-date window. Explicit links win; ambiguous matches are suggested for manual selection. One active transaction may fulfill an occurrence.
 
 Expense forecasts cover the next calendar month, quarter, or year. They add unfulfilled recurring expense occurrences to the average nonrecurring category expense from up to three previous complete calendar months. Subscription-linked spending and transfers are excluded from that historical component; refunds reduce it. Forecasts show the actual history coverage and do not use budgets as expected spending. Dated manual FX rates available as of the forecast date value future non-USD subscriptions.
 

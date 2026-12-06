@@ -1,10 +1,12 @@
 from copy import deepcopy
 from uuid import uuid4
 
+import pytest
+
 from test_admin_auth import household
 from test_statement_import import configured
 from test_pending_imports import jobs, submit, collect, review
-from whc.ledger import save_record, system_id, list_records
+from whc.ledger import save_record, system_id, list_records, rule_matches
 from whc.models import db
 
 
@@ -150,3 +152,57 @@ def test_save_draft_never_approves_selected_rows_then_approve_saves_other_drafts
     assert response.json['total'] == 1
     remaining, = review(client)['rows']
     assert remaining['transaction']['description'] == 'Keep this pending edit'
+
+
+
+@pytest.mark.parametrize('field,actual,expected', [
+    ('description', 'Local STORE', 'local store'),
+    ('notes', 'Monthly Payment', 'MONTHLY PAYMENT'),
+    ('currency', 'USD', 'usd'),
+    ('type', 'Expense', 'EXPENSE'),
+    ('description', 'Straße', 'STRASSE'),
+])
+@pytest.mark.parametrize('operator,matched', [('eq', True), ('neq', False), ('contains', True)])
+def test_rule_string_comparisons_ignore_case(field, actual, expected, operator, matched):
+    rule = dict(conditions=[dict(field=field, operator=operator, value=expected)])
+    assert rule_matches(rule, {field: actual}) is matched
+    assert rule_matches(rule, {field: 'unrelated'}) is (operator == 'neq')
+
+
+@pytest.mark.parametrize('operator,expected,matched', [
+    ('eq', '10.00', True), ('neq', '10.00', False), ('gte', '9', True), ('lte', '9', False),
+])
+def test_rule_amount_comparisons_remain_numeric(operator, expected, matched):
+    rule = dict(conditions=[dict(field='amount', operator=operator, value=expected)])
+    assert rule_matches(rule, dict(amount='10')) is matched
+
+
+def test_string_comparison_preserves_missing_values_and_tag_membership():
+    rule = dict(conditions=[dict(field='notes', operator='eq', value='')])
+    assert not rule_matches(rule, {})
+    rule['conditions'][0]['value'] = None
+    assert rule_matches(rule, {})
+    tags = dict(conditions=[dict(field='tag_ids', operator='contains', value='tag-1')])
+    assert rule_matches(tags, dict(tag_ids=['tag-1', 'tag-2']))
+    assert not rule_matches(tags, dict(tag_ids=['other']))
+
+
+def test_case_insensitive_equality_applies_to_saved_and_draft_transactions(configured):
+    app, client, headers, _, _, (account, _, category) = configured
+    response = client.post('/api/v1/rules', headers=headers, json=dict(name='Exact store',
+        conditions=[dict(field='description', operator='eq', value='sToRe')],
+        actions=dict(category_id=category)))
+    assert response.status_code == 201, response.json
+    with app.app_context():
+        destination = system_id('expense')
+    transaction = dict(type='Expense', date='2025-03-01', amount='15', description='STORE',
+                       currency='USD', source_account_id=account, destination_account_id=destination)
+    saved = client.post('/api/v1/transactions', headers=headers, json=transaction)
+    assert saved.status_code == 201, saved.json
+    assert saved.json['category_id'] == category
+    assert saved.json['description'] == 'STORE'
+    draft = client.post('/api/v1/rules/apply-drafts', headers=headers,
+                        json=dict(transactions=[{**transaction, 'description': 'store'}]))
+    assert draft.status_code == 200, draft.json
+    assert draft.json['transactions'][0]['category_id'] == category
+    assert draft.json['transactions'][0]['description'] == 'store'
