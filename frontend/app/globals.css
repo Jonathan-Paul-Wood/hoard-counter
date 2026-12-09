@@ -1162,6 +1162,9 @@ td strong {
 #csv-report-section select {
   margin-right: 1em;
 }
+.report-filters-panel {
+  overflow: visible;
+}
 .report-filters {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border: 0;

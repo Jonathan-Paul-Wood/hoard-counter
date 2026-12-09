@@ -1775,7 +1775,7 @@ export function Reports() {
           missing exchange rates to include every account.
         </div>
       )}
-      <Panel title="Report filters">
+      <Panel title="Report filters" className="report-filters-panel">
         <form
           onSubmit={(e) => {
             e.preventDefault();
