@@ -4,7 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from xml.sax.saxutils import escape
 
@@ -19,9 +19,36 @@ from reportlab.graphics.shapes import Drawing, Rect, String, Line
 from .auth import login_required
 from .models import db, AuditEvent, User
 from .ledger import list_records
-from .analytics import transaction_records, summarize, balance_summary, budget_summary, today, month_start, add_months, dec, matches_selections
+from .analytics import transaction_records, summarize, balance_summary, budget_summary, expense_amount, today, month_start, add_months, dec, matches_selections
 
 bp = Blueprint('reports', __name__)
+
+
+def previous_period(start, end):
+    """Full calendar periods follow the calendar; custom ranges keep their day count."""
+    months = (end.year - start.year) * 12 + end.month - start.month + 1
+    if start.day == 1 and end == add_months(month_start(end), 1) - timedelta(days=1):
+        return add_months(start, -months), start - timedelta(days=1)
+    return start - timedelta(days=(end - start).days + 1), start - timedelta(days=1)
+
+
+def percent_change(current, previous):
+    current, previous = dec(current), dec(previous)
+    if not previous:
+        return '0' if not current else None
+    return format((current - previous) / abs(previous) * 100, 'f')
+
+
+def spending_groups(rows, kind):
+    names = {r.id: r.data.get('name', '') for r in list_records(kind, include_deleted=True)}
+    groups = {}
+    for row in rows:
+        amount = expense_amount(row)
+        keys = [row.get('category_id')] if kind == 'category' else set(row.get('tag_ids', []))
+        for key in keys:
+            groups[key] = groups.get(key, Decimal(0)) + amount
+    return [dict(**{kind + '_id': key}, name=names.get(key, 'Uncategorized' if kind == 'category' else 'Unknown tag'), amount=format(amount, 'f'))
+            for key, amount in sorted(groups.items(), key=lambda item: item[1], reverse=True) if amount]
 
 
 def report_data(filters):
@@ -40,6 +67,25 @@ def report_data(filters):
     for row in rows:
         row.update(source_name=accounts.get(row.get('source_account_id'), ''), destination_name=accounts.get(row.get('destination_account_id'), ''), category_name=categories.get(row.get('category_id'), 'Uncategorized'))
     summary = summarize(rows)
+    comparison = None
+    try:
+        prior_start, prior_end = previous_period(start, end)
+    except (ValueError, OverflowError):
+        prior_start = prior_end = None
+    financial_accounts = [a for a in account_records.values() if a.get('account_class') in ('asset', 'liability') and not a.get('system')]
+    if prior_start and any(a.get('opening_date', '9999-12-31') <= prior_start.isoformat() for a in financial_accounts):
+        prior_rows = transaction_records({**filters, 'start': prior_start.isoformat(), 'end': prior_end.isoformat()})
+        prior_summary = summarize(prior_rows)['summary']
+        comparison = dict(start=prior_start.isoformat(), end=prior_end.isoformat(),
+                          summary={key: dict(previous=prior_summary[key], percent_change=percent_change(summary['summary'][key], prior_summary[key])) for key in ('income', 'expenses', 'net')})
+    for kind in ('category', 'tag'):
+        groups = spending_groups(rows, kind)
+        if comparison:
+            previous = {r[kind + '_id']: r['amount'] for r in spending_groups(prior_rows, kind)}
+            for group in groups:
+                baseline = previous.get(group[kind + '_id'], '0')
+                group.update(previous=baseline, percent_change=percent_change(group['amount'], baseline))
+        summary[kind + '_spending'] = groups
     balance = balance_summary(end, filters)
     event_query = db.select(AuditEvent).where(AuditEvent.created_at >= filters['start'], AuditEvent.created_at < (end.fromordinal(end.toordinal() + 1)).isoformat()).order_by(AuditEvent.created_at)
     events = db.session.scalars(event_query).all()
@@ -73,11 +119,14 @@ def report_data(filters):
     cursor = month_start(start)
     while cursor <= end:
         budgets.append(budget_summary(cursor.strftime('%Y-%m'), through=end))
-        mark_date = min(add_months(cursor, 1).fromordinal(add_months(cursor, 1).toordinal() - 1), end)
+        cursor = add_months(cursor, 1)
+    cursor = start if end >= add_months(start, 1) else end
+    while cursor <= end:
+        mark_date = min(cursor + timedelta(days=6), end)
         mark = balance_summary(mark_date, filters)
         net_worth_trend.append(dict(date=mark_date.isoformat(), net_worth=mark['net_worth'], incomplete=mark['incomplete']))
-        cursor = add_months(cursor, 1)
-    return dict(**summary, transactions=rows, accounts=balance['accounts'], balance_summary={k: v for k, v in balance.items() if k != 'accounts'}, audit=audit_rows, budgets=budgets, net_worth_trend=net_worth_trend, start=filters['start'], end=filters['end'], filters=filters, currency='USD')
+        cursor = mark_date + timedelta(days=1)
+    return dict(**summary, comparison=comparison, budget_snapshot={k: v for k, v in budgets[-1].items() if k != 'month'}, transactions=rows, accounts=balance['accounts'], balance_summary={k: v for k, v in balance.items() if k != 'accounts'}, audit=audit_rows, budgets=budgets, net_worth_trend=net_worth_trend, start=filters['start'], end=filters['end'], filters=filters, currency='USD')
 
 
 def csv_safe(value):

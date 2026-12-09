@@ -1,6 +1,7 @@
 "use client";
 
 import { HoardEggIcon } from "./hoard-art";
+import { NetWorthChart, PeriodChange, ReportSpending } from "./report-visuals";
 
 import { useState, useEffect, useRef } from "react";
 import {
@@ -1911,41 +1912,128 @@ export function Reports() {
               <Stat
                 label="Income"
                 value={money(report.data.summary?.income)}
+                hint={
+                  <PeriodChange
+                    value={report.data.comparison?.summary.income.percent_change}
+                    previous={report.data.comparison?.summary.income.previous}
+                  />
+                }
                 accent
               />
               <Stat
                 label="Expenses"
                 value={money(report.data.summary?.expenses)}
+                hint={
+                  <PeriodChange
+                    value={
+                      report.data.comparison?.summary.expenses.percent_change
+                    }
+                    previous={report.data.comparison?.summary.expenses.previous}
+                    inverse
+                  />
+                }
               />
               <Stat
                 label="Net cash flow"
                 value={money(report.data.summary?.net)}
+                hint={
+                  <PeriodChange
+                    value={report.data.comparison?.summary.net.percent_change}
+                    previous={report.data.comparison?.summary.net.previous}
+                  />
+                }
               />
             </div>
+            {report.data.comparison && (
+              <p className="muted report-comparison-period">
+                Compared with {prettyDate(report.data.comparison.start)} –{" "}
+                {prettyDate(report.data.comparison.end)}
+              </p>
+            )}
             <div className="dashboard-grid">
               <Panel title="Income & expenses">
                 <TrendChart items={report.data.monthly_trend || []} />
               </Panel>
               <Panel title="Spending by category">
-                <SpendingBars items={report.data.category_spending || []} />
+                <ReportSpending
+                  items={report.data.category_spending || []}
+                  kind="category"
+                />
               </Panel>
             </div>
             <Panel
-              title="Transaction detail"
-              subtitle={`${report.data.transactions?.length || 0} matching records`}
+              title="Spending by tag"
+              subtitle="Each tag includes the full spending amount of its tagged transactions; totals may overlap."
             >
-              {report.data.transactions?.length ? (
-                <TransactionTable
-                  items={report.data.transactions}
-                  onEdit={setEditor}
-                />
+              <ReportSpending
+                items={report.data.tag_spending || []}
+                kind="tag"
+              />
+            </Panel>
+            <details className="report-transactions">
+              <summary>
+                Transaction detail ({report.data.transactions?.length || 0}{" "}
+                matching records)
+              </summary>
+              <Panel
+                title="Transaction detail"
+                subtitle={`${report.data.transactions?.length || 0} matching records`}
+              >
+                {report.data.transactions?.length ? (
+                  <TransactionTable
+                    items={report.data.transactions}
+                    onEdit={setEditor}
+                  />
+                ) : (
+                  <Empty
+                    title="No matching transactions"
+                    message="Try a different period or adjust your filters."
+                  />
+                )}
+              </Panel>
+            </details>
+            <Panel
+              title="Outstanding budget allowances"
+              subtitle={`Snapshot as of ${prettyDate(report.data.end)} · Cumulative allowances across all accounts, including spending before this period.`}
+            >
+              {report.data.budget_snapshot?.items?.length ? (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Budget</th>
+                        <th>Credited</th>
+                        <th>Spent</th>
+                        <th>Remaining allowance</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {report.data.budget_snapshot.items.map((item: any) => (
+                        <tr key={item.budget_id}>
+                          <td>{item.name}</td>
+                          <td>{money(item.budget)}</td>
+                          <td>{money(item.actual)}</td>
+                          <td>{money(item.remaining)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <Empty
-                  title="No matching transactions"
-                  message="Try a different period or adjust your filters."
+                  title="No budget allowances"
+                  message="Create a budget to track its available allowance here."
                 />
               )}
             </Panel>
+            {report.data.net_worth_trend?.length > 1 && (
+              <Panel
+                title="Net worth over time"
+                subtitle="Weekly closing net worth in USD, including the final partial week."
+              >
+                <NetWorthChart items={report.data.net_worth_trend} />
+              </Panel>
+            )}
           </>
         )
       )}

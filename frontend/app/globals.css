@@ -711,6 +711,48 @@ input[type="file"]::file-selector-button {
 .spending-bars {
   padding: 8px 23px 22px;
 }
+.report-spending-scroll {
+  max-height: 340px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.report-spending-scroll .spending-row > .period-change {
+  display: inline-block;
+  margin-top: 7px;
+}
+.period-change {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.period-change.positive {
+  color: #315b46;
+}
+.period-change.negative {
+  color: #995234;
+}
+.period-change.neutral,
+.period-change-context {
+  color: #687461;
+}
+.stat.accent .period-change,
+.stat.accent .period-change-context {
+  color: inherit;
+}
+.report-comparison-period {
+  margin: -8px 0 20px;
+  font-size: 12px;
+}
+.report-transactions {
+  margin: 0 0 22px;
+}
+.report-transactions > summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+.net-worth-chart {
+  color: #687461;
+}
 .spending-row {
   margin-bottom: 19px;
 }
