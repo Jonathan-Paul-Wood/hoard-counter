@@ -11,6 +11,12 @@ import {
   editReviewTransaction,
   type ReviewOrder,
 } from "@/lib/import-review";
+import { useImportSummary } from "./import-summary";
+import {
+  hasActiveImportJobs,
+  hasNewImportResults,
+  type ReviewSummary,
+} from "@/lib/import-polling";
 import { createOperationId } from "@/lib/operation-id";
 import type {
   StatementPreview,
@@ -115,6 +121,17 @@ export function TransactionImport({
   const rowElements = useRef(new Map<string, HTMLTableRowElement>());
   const [focusedError, setFocusedError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<ImportJob[]>([]);
+  const lastSummary = useRef<ReviewSummary | null>(null);
+  const [summaryVersion, setSummaryVersion] = useState(0);
+  const [debouncedFilters, setDebouncedFilters] = useState({
+    search: "",
+    account: "",
+    type: "",
+    category: "",
+    start: "",
+    end: "",
+  });
+
   const [filters, setFilters] = useState({
     search: "",
     account: "",
@@ -194,6 +211,10 @@ export function TransactionImport({
     const result = await api<PendingReview>("/transactions/import/review");
     if (sequence !== loadSequence.current || (saving.current && !reset)) return;
     setJobs(result.jobs);
+    lastSummary.current = {
+      pending_count: result.pending_count,
+      jobs: result.jobs,
+    };
     setPreview({ batch_id: "pending", rows: result.rows, warnings: [] });
     setRowsInternal((current) => {
       if (reset) {
@@ -225,22 +246,32 @@ export function TransactionImport({
   }
   useEffect(() => {
     if (!reviewing) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      try {
-        if (active) await loadReview();
-      } catch (e) {
-        if (active) setError(errorMessage(e));
-      }
-      if (active) timer = setTimeout(poll, 5000);
-    };
-    void poll();
+    void loadReview().catch((e) => setError(errorMessage(e)));
     return () => {
-      active = false;
-      clearTimeout(timer);
+      ++loadSequence.current;
     };
   }, [reviewing]);
+  const importSummary = useImportSummary(
+    reviewing,
+    summaryVersion,
+    async (next) => {
+      const previous = lastSummary.current;
+      lastSummary.current = next;
+      setJobs(next.jobs);
+      if (previous && hasNewImportResults(previous, next)) await loadReview();
+    },
+  );
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedFilters(filters);
+      if (
+        reviewing &&
+        JSON.stringify(filters) !== JSON.stringify(debouncedFilters)
+      )
+        void loadReview().catch((e) => setError(errorMessage(e)));
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [filters, reviewing]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -288,7 +319,7 @@ export function TransactionImport({
           "Previously received files were skipped. Existing drafts are available in Review Imports.",
         );
       setReviewing(true);
-      await loadReview(true);
+      setSummaryVersion((value) => value + 1);
       setDirty(false);
       refresh();
     } catch (e) {
@@ -386,7 +417,7 @@ export function TransactionImport({
   async function cancelChecks(id: string) {
     try {
       await api(`/transactions/import/jobs/${id}/cancel`, { method: "POST" });
-      await loadReview();
+      setSummaryVersion((value) => value + 1);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -396,7 +427,7 @@ export function TransactionImport({
     setError("");
     try {
       await api(`/transactions/import/jobs/${id}`, { method: "DELETE" });
-      await loadReview();
+      setSummaryVersion((value) => value + 1);
       refresh();
     } catch (e) {
       setError(errorMessage(e));
@@ -409,7 +440,7 @@ export function TransactionImport({
     setError("");
     try {
       await api(`/transactions/import/jobs/${id}/retry`, { method: "POST" });
-      await loadReview();
+      setSummaryVersion((value) => value + 1);
       refresh();
     } catch (e) {
       setError(errorMessage(e));
@@ -479,21 +510,24 @@ export function TransactionImport({
       .join(" ")
       .toLowerCase();
     return (
-      (!filters.search || text.includes(filters.search.toLowerCase())) &&
-      (!filters.account ||
-        (filters.account === "none"
+      (!debouncedFilters.search ||
+        text.includes(debouncedFilters.search.toLowerCase())) &&
+      (!debouncedFilters.account ||
+        (debouncedFilters.account === "none"
           ? !tx.source_account_id || !tx.destination_account_id
           : [tx.source_account_id, tx.destination_account_id].includes(
-              filters.account,
+              debouncedFilters.account,
             ))) &&
-      (!filters.type ||
-        (filters.type === "none" ? !tx.type : tx.type === filters.type)) &&
-      (!filters.category ||
-        (filters.category === "none"
+      (!debouncedFilters.type ||
+        (debouncedFilters.type === "none"
+          ? !tx.type
+          : tx.type === debouncedFilters.type)) &&
+      (!debouncedFilters.category ||
+        (debouncedFilters.category === "none"
           ? !tx.category_id
-          : tx.category_id === filters.category)) &&
-      (!filters.start || tx.date >= filters.start) &&
-      (!filters.end || tx.date <= filters.end)
+          : tx.category_id === debouncedFilters.category)) &&
+      (!debouncedFilters.start || tx.date >= debouncedFilters.start) &&
+      (!debouncedFilters.end || tx.date <= debouncedFilters.end)
     );
   });
   const erroredRows = orderedRows.filter((row) => row.errors?.length);
@@ -670,6 +704,26 @@ export function TransactionImport({
       className="statement-import-modal"
     >
       <div className="statement-import-body">
+        {reviewing && (
+          <div className="toolbar import-status">
+            <span>
+              {importSummary.checking
+                ? "Checking import jobs…"
+                : hasActiveImportJobs(jobs)
+                  ? "Active import jobs"
+                  : "No active jobs"}
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={importSummary.checking}
+              onClick={importSummary.check}
+            >
+              Check summary
+            </Button>
+          </div>
+        )}
+        <ErrorBox error={importSummary.error} />
         {reviewing &&
           jobs.map((job) => (
             <section

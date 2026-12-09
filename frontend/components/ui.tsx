@@ -555,3 +555,5 @@ function prettyShort(v?: string) {
       })
     : "";
 }
+
+export { MultiSelect } from "./multi-select";

@@ -223,6 +223,8 @@ def specification():
     paths['/attachments']['get']['parameters'] = [query('transaction_id', ID)]
     download = operation('Download private attachment')
     download['responses']['200'] = {'description': 'Attachment download', 'content': {mime: {'schema': string(format='binary')} for mime in ('application/pdf', 'image/png', 'image/jpeg', 'image/webp')}}
+    download['parameters'] = [query('preview', {'type': 'boolean', 'default': False})]
+    download['description'] = 'Set preview=true to display JPEG, PNG, or WebP inline. Other file types remain downloads.'
     paths['/attachments/{id}'] = {'parameters': [id_parameter], 'get': download,
                                  'delete': operation('Void attachment', ref('Attachment'), ref('RevisionInput'), 'delete')}
     paths['/rules/{id}/preview'] = {'parameters': [id_parameter], 'post': operation('Preview rule without saving', ref('RulePreviewResult'), ref('RulePreviewInput'), 'post')}
@@ -258,13 +260,21 @@ def specification():
     paths['/imports/preview']['post']['description'] = 'Preview is atomic and does not save imported records. Inspect errors and conflicts before committing the token; previews expire after 30 minutes and reject ledger changes since preview.'
     paths['/backups/status'] = {'get': operation('Read backup status (administrator)', ref('BackupStatus'))}
     paths['/audit'] = {'get': operation('Read audit history', listing('AuditEvent', paginated=True))}
-    paths['/audit']['get']['parameters'] = [query('page', {'type': 'integer', 'minimum': 1}), query('page_size', {'type': 'integer', 'minimum': 1, 'maximum': 200}), query('record_id', ID), query('kind')]
+    paths['/audit']['get']['parameters'] = [query('page', {'type': 'integer', 'minimum': 1}), query('page_size', {'type': 'integer', 'minimum': 1, 'maximum': 200}), query('record_id', ID), query('kind'), query('start', DAY), query('end', DAY), query('order', string(enum=['asc', 'desc'], default='desc')), query('format', string(enum=['json']))]
     paths['/meta'] = {'get': operation('Read available account types, currencies, and hoard defaults', obj({'account_types': {'type': 'array', 'items': string()}, 'investment_account_types': {'type': 'array', 'items': string()}, 'transaction_types': {'type': 'array', 'items': string()}, 'account_classes': {'type': 'array', 'items': string()}, 'currencies': {'type': 'array', 'items': ref('CurrencyDefinition')}, 'timezone': string(), 'default_currency': string(enum=['USD'])}, ['account_types', 'investment_account_types', 'transaction_types', 'account_classes', 'currencies', 'timezone', 'default_currency']))}
     paths['/openapi.json'] = {'get': operation('Read this OpenAPI contract')}
     paths['/health'] = {'servers': [{'url': '/api'}], 'get': {'summary': 'Check schema and database readiness', 'security': [], 'responses': {'200': {'description': 'Ready', 'content': {'application/json': {'schema': obj({'status': string(enum=['ok']), 'schema': string()}, ['status', 'schema'])}}}, '503': {'description': 'Migration required or database unavailable', 'content': {'application/json': {'schema': obj({'status': string(enum=['unhealthy']), 'reason': string()}, ['status', 'reason'])}}}}}}
-    filters = [query(key, DAY if key in ('start', 'end') else ID if key.endswith('_id') else string()) for key in ('start', 'end', 'account_id', 'type', 'category_id', 'tag_id', 'budget_id', 'subscription_id', 'currency', 'account_type')]
+    filters = [query(key, DAY if key in ('start', 'end') else ID if key.endswith('_id') and key not in ('category_id', 'tag_id', 'subscription_id') else string()) for key in ('start', 'end', 'account_id', 'type', 'category_id', 'tag_id', 'budget_id', 'subscription_id', 'currency', 'account_type')]
     for route in ('dashboard', 'reports/data', 'reports/csv', 'reports/pdf'):
         paths['/' + route]['get']['parameters'] = deepcopy(filters)
+    for route in ('transactions', 'dashboard', 'reports/data', 'reports/csv', 'reports/pdf'):
+        for parameter in paths['/' + route]['get']['parameters']:
+            if parameter['name'] in ('category_id', 'tag_id', 'subscription_id'):
+                parameter['schema'] = string()
+                parameter['description'] = 'One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records.'
+    paths['/reports/pdf']['get']['description'] = 'Financial report without audit history.'
+    paths['/audit']['get']['description'] = 'Filter by inclusive UTC calendar dates; omitted dates include all history. format=json downloads every matching event in the requested order, without pagination.'
+    paths['/audit']['get']['responses']['200']['content']['application/json']['schema'] = {'anyOf': [listing('AuditEvent', paginated=True), {'type': 'array', 'items': ref('AuditEvent')}]}
     paths['/reports/csv']['get']['parameters'].append(query('section', string(enum=['transactions', 'summary', 'cash-flow', 'budgets', 'balances', 'net-worth', 'audit'], default='transactions')))
     paths['/budget-summary']['get']['parameters'] = [query('as_of', DAY), query('month', string(pattern=r'^\d{4}-\d{2}$'))]
     paths['/forecast']['get']['parameters'] = [query('horizon', string(enum=['month', 'quarter', 'year'], default='month'))]

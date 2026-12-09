@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  Eye,
+  EyeOff,
   ArrowRight,
   ArrowRightLeft,
   CalendarDays,
@@ -410,6 +412,7 @@ function Auth({
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const setup = session?.setup_required;
@@ -485,17 +488,28 @@ function Auth({
                   : undefined
               }
             >
-              <input
-                required
-                type="password"
-                autoComplete={setup ? "new-password" : "current-password"}
-                minLength={setup ? 12 : 1}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={
-                  setup ? "Create a strong password" : "Your password"
-                }
-              />
+              <div className="password-input">
+                <input
+                  required
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={setup ? "new-password" : "current-password"}
+                  minLength={setup ? 12 : 1}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={
+                    setup ? "Create a strong password" : "Your password"
+                  }
+                />
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
             </Field>
             <ErrorBox error={error} />
             <Button busy={busy} className="auth-submit">

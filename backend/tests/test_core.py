@@ -753,3 +753,64 @@ def test_zero_foreign_balance_known_without_fx_and_derived_fields_not_saved(app)
     assert row["valuation_date"] is None
     updated = save_record("account", {**row, "notes": "Keep native account information"}, None, euros.id, euros.revision)
     assert not {"as_of", "valuation_date", "missing_rate", "balance", "balance_usd"} & set(updated.data)
+
+
+def test_multiple_selections_match_transactions_reports_and_exports(app):
+    import csv
+    import io
+    client = app.test_client()
+    client.post('/api/v1/auth/setup', json={'username': 'owner', 'password': 'correct-horse-battery'})
+    checking = account()
+    cats = [save_record('category', {'name': name}, None) for name in ('Food', 'Travel', 'Other')]
+    tags = [save_record('tag', {'name': name}, None) for name in ('Personal', 'Shared', 'Other')]
+    txs = [transaction(checking.id, system_id('expense'), typ='Expense', category_id=cat.id, tag_ids=[tag.id]) for cat, tag in zip(cats, tags)]
+    db.session.commit()
+    filters = dict(start='2025-01-01', end='2025-01-31', category_id=','.join(cat.id for cat in cats[:2]), tag_id=','.join(tag.id for tag in tags[:2]))
+    listed = client.get('/api/v1/transactions', query_string=filters).json['items']
+    expected = {tx.id for tx in txs[:2]}
+    assert {row['id'] for row in listed} == expected
+    report = client.get('/api/v1/reports/data', query_string=filters).json
+    assert {row['id'] for row in report['transactions']} == expected
+    exported = client.get('/api/v1/reports/csv', query_string=filters)
+    assert {row['id'] for row in csv.DictReader(io.StringIO(exported.data.decode('utf-8-sig')))} == expected
+    # OR within a selection, AND across independent filters.
+    narrowed = client.get('/api/v1/transactions', query_string={**filters, 'tag_id': tags[1].id}).json
+    assert [row['id'] for row in narrowed['items']] == [txs[1].id]
+    # Subscription filters use the same OR semantics without altering single-ID queries.
+    txs[0].data = {**txs[0].data, 'subscription_id': 'one'}
+    txs[1].data = {**txs[1].data, 'subscription_id': 'two'}
+    db.session.commit()
+    selected = {**filters, 'subscription_id': 'one,two'}
+    assert {row['id'] for row in client.get('/api/v1/transactions', query_string=selected).json['items']} == expected
+    assert {row['id'] for row in client.get('/api/v1/reports/data', query_string=selected).json['transactions']} == expected
+
+
+def test_report_pdf_excludes_audit_history(app):
+    from whc.reports import report_data, build_pdf
+    from pypdf import PdfReader
+    report = report_data({'start': '2025-01-01', 'end': '2025-01-31'})
+    report['audit'] = [{'created_at': '2025-01-01T00:00:00Z', 'kind': 'secret-audit-marker', 'action': 'create', 'actor_name': 'Actor'}]
+    text = '\n'.join(page.extract_text() for page in PdfReader(build_pdf(report)).pages)
+    assert 'Transactions' in text
+    assert 'Change history' not in text
+    assert 'secret-audit-marker' not in text
+
+
+def test_attachment_preview_is_inline_private_and_keeps_download(app):
+    import io
+    client = app.test_client()
+    setup = client.post('/api/v1/auth/setup', json={'username': 'owner', 'password': 'correct-horse-battery'})
+    headers = {'X-CSRF-Token': setup.json['csrf_token']}
+    tx = transaction(account().id, system_id('expense'), typ='Expense')
+    db.session.commit()
+    for filename, payload, inline in [('receipt.png', b'\x89PNG\r\n\x1a\nimage', True), ('receipt.pdf', b'%PDF-document', False)]:
+        uploaded = client.post('/api/v1/attachments', data={'transaction_id': tx.id, 'file': (io.BytesIO(payload), filename)}, headers=headers)
+        assert uploaded.status_code == 201
+        url = '/api/v1/attachments/' + uploaded.json['id']
+        assert client.get(url).headers['Content-Disposition'].startswith('attachment;')
+        preview = client.get(url + '?preview=true')
+        assert preview.status_code == 200
+        assert preview.headers['Content-Disposition'].startswith('inline;' if inline else 'attachment;')
+        assert 'no-store' in preview.headers['Cache-Control']
+        assert preview.headers['X-Content-Type-Options'] == 'nosniff'
+        assert app.test_client().get(url + '?preview=true').status_code == 401

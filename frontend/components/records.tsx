@@ -7,6 +7,8 @@ import {
   TableSort,
   toggleSort,
 } from "@/lib/table-sort";
+import { useImportSummary } from "./import-summary";
+import { hasActiveImportJobs } from "@/lib/import-polling";
 import { HoardEggIcon } from "./hoard-art";
 import {
   ArrowDownToLine,
@@ -52,6 +54,7 @@ import {
   TypeBadge,
   useApp,
   useLoad,
+  MultiSelect,
 } from "./ui";
 import {
   FieldSpec,
@@ -736,27 +739,8 @@ export function Transactions({
   );
   const [importOpen, setImportOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
-  useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      try {
-        const summary = await api<{ pending_count: number }>(
-          "/transactions/import/summary",
-        );
-        if (active) setPendingCount(summary.pending_count);
-      } catch {
-        /* The review modal reports request errors. */
-      }
-      if (active) timer = setTimeout(poll, 5000);
-    };
-    void poll();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [version]);
+  const importSummary = useImportSummary(!reviewOpen && !importOpen, version);
+  const pendingCount = importSummary.summary?.pending_count || 0;
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<TableSort | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({
@@ -815,6 +799,27 @@ export function Transactions({
             </div>
           }
         />
+      )}
+      {!embedded && (
+        <div className="import-status toolbar">
+          <span>
+            {importSummary.checking
+              ? "Checking import jobs…"
+              : importSummary.summary
+                ? hasActiveImportJobs(importSummary.summary.jobs)
+                  ? "Active import jobs"
+                  : "No active jobs"
+                : "Import status unavailable"}
+          </span>
+          <Button
+            variant="secondary"
+            disabled={importSummary.checking}
+            onClick={importSummary.check}
+          >
+            Check summary
+          </Button>
+          <ErrorBox error={importSummary.error} />
+        </div>
       )}
       <Panel
         title={embedded ? "Account activity" : undefined}
@@ -892,45 +897,35 @@ export function Transactions({
                 onChange={(e) => change("end", e.target.value)}
               />
             </Field>
-            <Field label="Category">
-              <select
-                value={filters.category_id}
-                onChange={(e) => change("category_id", e.target.value)}
-              >
-                <option value="">All categories</option>
-                {categories.map((c: Entity) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Tag">
-              <select
-                value={filters.tag_id}
-                onChange={(e) => change("tag_id", e.target.value)}
-              >
-                <option value="">All tags</option>
-                {tags.map((c: Entity) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Subscription">
-              <select
-                value={filters.subscription_id}
-                onChange={(e) => change("subscription_id", e.target.value)}
-              >
-                <option value="">All subscriptions</option>
-                {subscriptions.map((c: Entity) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <div className="field">
+              <span>Categories</span>
+              <MultiSelect
+                label="Categories"
+                options={categories}
+                value={filters.category_id.split(",").filter(Boolean)}
+                onChange={(values) => change("category_id", values.join(","))}
+              />
+            </div>
+            <div className="field">
+              <span>Tags</span>
+              <MultiSelect
+                label="Tags"
+                options={tags}
+                value={filters.tag_id.split(",").filter(Boolean)}
+                onChange={(values) => change("tag_id", values.join(","))}
+              />
+            </div>
+            <div className="field">
+              <span>Subscriptions</span>
+              <MultiSelect
+                label="Subscriptions"
+                options={subscriptions}
+                value={filters.subscription_id.split(",").filter(Boolean)}
+                onChange={(values) =>
+                  change("subscription_id", values.join(","))
+                }
+              />
+            </div>
             <Field label="Currency">
               <input
                 placeholder="USD, EUR…"

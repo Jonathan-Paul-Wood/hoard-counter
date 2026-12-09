@@ -98,7 +98,7 @@ def download(identity):
     path = attachment_path(record.data['path'])
     if not path.is_file():
         return jsonify(error='Attachment file is missing. Restore it from a backup.'), 404
-    response = send_file(path, mimetype=record.data['mime_type'], as_attachment=True, download_name=record.data['filename'])
+    response = send_file(path, mimetype=record.data['mime_type'], as_attachment=not (request.args.get('preview') == 'true' and record.data['mime_type'] in ('image/jpeg', 'image/png', 'image/webp')), download_name=record.data['filename'])
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Cache-Control'] = 'private, no-store'
     return response

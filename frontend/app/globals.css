@@ -1151,6 +1151,17 @@ td strong {
 .filter-grid .field select {
   font-size: 11px;
 }
+#csv-report-section {
+  display: flex;
+  padding: 0.5em;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  justify-content: space-between;
+}
+#csv-report-section select {
+  margin-right: 1em;
+}
 .report-filters {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border: 0;
@@ -3125,11 +3136,11 @@ th {
   justify-content: center;
   min-width: 1.4rem;
   height: 1.4rem;
-  padding: 0 .35rem;
+  padding: 0 0.35rem;
   border-radius: 999px;
   background: var(--accent, #7151a1);
   color: white;
-  font-size: .75rem;
+  font-size: 0.75rem;
 }
 
 .import-review-actions {
@@ -3192,4 +3203,77 @@ th {
   top: 4px;
   right: 4px;
   color: inherit;
+}
+
+.password-input {
+  position: relative;
+  width: 100%;
+}
+.password-input input {
+  width: 100%;
+  padding-right: 44px;
+}
+.password-input > button {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.multi-select summary {
+  width: 100%;
+  justify-content: space-between;
+}
+.multi-select .budget-category-options input {
+  width: auto;
+}
+.attachment-row.selected {
+  background: #edf3e6;
+  outline: 1px solid #79956e;
+  border-radius: 6px;
+}
+.attachment-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 8px;
+}
+.attachment-row > .attachment-download {
+  flex: 0 0 auto;
+}
+.attachment-viewer {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  gap: 6px;
+  align-items: center;
+  margin: 16px 0;
+}
+.attachment-preview {
+  min-width: 0;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.attachment-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  margin: auto;
+}
+.attachment-metadata {
+  padding: 24px 8px;
+}
+.import-status {
+  flex-wrap: wrap;
 }

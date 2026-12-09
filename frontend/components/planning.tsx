@@ -40,6 +40,7 @@ import {
   TrendChart,
   useApp,
   useLoad,
+  MultiSelect,
 } from "./ui";
 import { RecordEditor, TransactionEditor } from "./editors";
 import {
@@ -1735,26 +1736,28 @@ export function Reports() {
         subtitle="Summaries, trends, and a clear trail of every change."
         action={
           <>
-            <select
-              aria-label="CSV report section"
-              value={csvSection}
-              onChange={(event) => setCsvSection(event.target.value)}
-            >
-              <option value="transactions">Transactions</option>
-              <option value="summary">Summary</option>
-              <option value="cash-flow">Cash flow</option>
-              <option value="budgets">Budget comparison</option>
-              <option value="balances">Account balances</option>
-              <option value="net-worth">Net worth trend</option>
-              <option value="audit">Audit trail</option>
-            </select>
-            <a
-              className="button secondary"
-              href={`/api/v1/reports/csv?${query({ ...applied, section: csvSection })}`}
-            >
-              <Download size={16} />
-              CSV
-            </a>
+            <div id="csv-report-section">
+              <select
+                aria-label="CSV report section"
+                value={csvSection}
+                onChange={(event) => setCsvSection(event.target.value)}
+              >
+                <option value="transactions">Transactions</option>
+                <option value="summary">Summary</option>
+                <option value="cash-flow">Cash flow</option>
+                <option value="budgets">Budget comparison</option>
+                <option value="balances">Account balances</option>
+                <option value="net-worth">Net worth trend</option>
+                <option value="audit">Audit trail</option>
+              </select>
+              <a
+                className="button secondary"
+                href={`/api/v1/reports/csv?${query({ ...applied, section: csvSection })}`}
+              >
+                <Download size={16} />
+                CSV
+              </a>
+            </div>
             <a
               className="button primary"
               href={`/api/v1/reports/pdf?${query(applied)}`}
@@ -1854,45 +1857,35 @@ export function Reports() {
                 ))}
               </select>
             </Field>
-            <Field label="Category">
-              <select
-                value={filters.category_id}
-                onChange={(e) => change("category_id", e.target.value)}
-              >
-                <option value="">All categories</option>
-                {categories.map((c: Entity) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Tag">
-              <select
-                value={filters.tag_id}
-                onChange={(e) => change("tag_id", e.target.value)}
-              >
-                <option value="">All tags</option>
-                {tags.map((c: Entity) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Subscription">
-              <select
-                value={filters.subscription_id}
-                onChange={(e) => change("subscription_id", e.target.value)}
-              >
-                <option value="">All subscriptions</option>
-                {subscriptions.map((c: Entity) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <div className="field">
+              <span>Categories</span>
+              <MultiSelect
+                label="Categories"
+                options={categories}
+                value={filters.category_id.split(",").filter(Boolean)}
+                onChange={(values) => change("category_id", values.join(","))}
+              />
+            </div>
+            <div className="field">
+              <span>Tags</span>
+              <MultiSelect
+                label="Tags"
+                options={tags}
+                value={filters.tag_id.split(",").filter(Boolean)}
+                onChange={(values) => change("tag_id", values.join(","))}
+              />
+            </div>
+            <div className="field">
+              <span>Subscriptions</span>
+              <MultiSelect
+                label="Subscriptions"
+                options={subscriptions}
+                value={filters.subscription_id.split(",").filter(Boolean)}
+                onChange={(values) =>
+                  change("subscription_id", values.join(","))
+                }
+              />
+            </div>
             <Field label="Currency">
               <input
                 value={filters.currency}

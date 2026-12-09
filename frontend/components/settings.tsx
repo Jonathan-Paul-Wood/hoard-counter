@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Upload,
 } from "lucide-react";
-import { api, Entity, errorMessage, prettyDate } from "@/lib/api";
+import { api, Entity, errorMessage, prettyDate, query } from "@/lib/api";
 import {
   Button,
   Empty,
@@ -539,18 +539,55 @@ function DataExchange() {
 
 function Audit() {
   const { version } = useApp();
+  const [filters, setFilters] = useState({ start: "", end: "", order: "desc" });
+  const change = (key: string, value: string) => {
+    setFilters((current) => ({ ...current, [key]: value }));
+    setPage(1);
+  };
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<string | null>(null);
   const { data, loading, error } = useLoad<any>(
-    `/audit?page=${page}&page_size=25`,
+    `/audit?${query({ ...filters, page, page_size: 25 })}`,
     { items: [], total: 0 },
     version,
   );
   return (
     <Panel
       title="Audit trail"
-      subtitle="An immutable history of changes to your hoard records."
+      subtitle="An immutable history of changes to your hoard records. Dates use UTC; leave blank for all history."
     >
+      <div className="filter-grid">
+        <Field label="From">
+          <input
+            type="date"
+            value={filters.start}
+            onChange={(e) => change("start", e.target.value)}
+          />
+        </Field>
+        <Field label="Through">
+          <input
+            type="date"
+            value={filters.end}
+            onChange={(e) => change("end", e.target.value)}
+          />
+        </Field>
+        <Field label="Order">
+          <select
+            value={filters.order}
+            onChange={(e) => change("order", e.target.value)}
+          >
+            <option value="desc">Newest first</option>
+            <option value="asc">Oldest first</option>
+          </select>
+        </Field>
+        <a
+          className="button secondary"
+          href={`/api/v1/audit?${query({ ...filters, format: "json" })}`}
+        >
+          <ArrowDownToLine size={16} />
+          Download JSON
+        </a>
+      </div>
       <ErrorBox error={error} />
       {loading ? (
         <Loading />

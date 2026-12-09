@@ -124,3 +124,28 @@ def test_malformed_auth_payloads_are_controlled_errors(household):
     for event in audit:
         for state in (event.get('before'), event.get('after')):
             assert not state or ('password' not in state and 'password_hash' not in state)
+
+
+def test_audit_date_order_and_full_json_export(household):
+    from whc.models import AuditEvent
+    app, admin, *_ = household
+    with app.app_context():
+        for index, stamp in enumerate(('2026-12-01T23:59:59Z', '2026-12-02T00:00:00Z', '2026-12-02T23:59:59Z', '2026-12-03T00:00:00Z')):
+            db.session.add(AuditEvent(id=f'boundary-{index}', kind='test', action='create', origin='manual', created_at=stamp))
+        db.session.commit()
+    filters = dict(kind='test', start='2026-12-02', end='2026-12-02', order='asc', page_size=1)
+    response = admin.get('/api/v1/audit', query_string=filters)
+    assert response.status_code == 200
+    assert response.json['total'] == 2
+    assert [row['id'] for row in response.json['items']] == ['boundary-1']
+    exported = admin.get('/api/v1/audit', query_string={**filters, 'format': 'json', 'page': 99})
+    assert exported.status_code == 200
+    assert 'attachment;' in exported.headers['Content-Disposition']
+    assert [row['id'] for row in exported.json] == ['boundary-1', 'boundary-2']
+    reverse = admin.get('/api/v1/audit', query_string={**filters, 'order': 'desc', 'format': 'json'})
+    assert [row['id'] for row in reverse.json] == ['boundary-2', 'boundary-1']
+    all_rows = admin.get('/api/v1/audit?kind=test&format=json').json
+    assert len(all_rows) == 4
+    for invalid in ('start=bad', 'start=2026-12-03&end=2026-12-02', 'order=bad'):
+        assert admin.get('/api/v1/audit?' + invalid).status_code == 400
+    assert app.test_client().get('/api/v1/audit?format=json').status_code == 401

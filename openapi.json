@@ -983,14 +983,16 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "tag_id",
             "in": "query",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "currency",
@@ -1011,7 +1013,8 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "budget_id",
@@ -9201,18 +9204,18 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "tag_id",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "budget_id",
@@ -9228,9 +9231,9 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "currency",
@@ -9765,18 +9768,18 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "tag_id",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "budget_id",
@@ -9792,9 +9795,9 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "currency",
@@ -9824,29 +9827,39 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AuditEvent"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "total",
+                        "page",
+                        "page_size"
+                      ]
+                    },
+                    {
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/AuditEvent"
                       }
-                    },
-                    "total": {
-                      "type": "integer"
-                    },
-                    "page": {
-                      "type": "integer"
-                    },
-                    "page_size": {
-                      "type": "integer"
                     }
-                  },
-                  "required": [
-                    "items",
-                    "total",
-                    "page",
-                    "page_size"
                   ]
                 }
               }
@@ -9979,8 +9992,51 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json"
+              ]
+            }
           }
-        ]
+        ],
+        "description": "Filter by inclusive UTC calendar dates; omitted dates include all history. format=json downloads every matching event in the requested order, without pagination."
       }
     },
     "/settings": {
@@ -11312,18 +11368,18 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "tag_id",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "budget_id",
@@ -11339,9 +11395,9 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "currency",
@@ -11437,18 +11493,18 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "tag_id",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "budget_id",
@@ -11464,9 +11520,9 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "string"
+            },
+            "description": "One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records."
           },
           {
             "name": "currency",
@@ -11484,7 +11540,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "description": "Financial report without audit history."
       }
     },
     "/exports": {
@@ -12070,7 +12127,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "preview",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "description": "Set preview=true to display JPEG, PNG, or WebP inline. Other file types remain downloads."
       },
       "delete": {
         "summary": "Void attachment",

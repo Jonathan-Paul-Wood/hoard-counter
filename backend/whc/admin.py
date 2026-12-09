@@ -1,17 +1,20 @@
 """Hoard administration and audit views."""
 from __future__ import annotations
 
+import io
+from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from flask import Blueprint, current_app, jsonify, request, g
+from flask import Blueprint, current_app, jsonify, request, g, send_file
 from werkzeug.security import generate_password_hash
 
 from .auth import login_required, admin_required
 from .models import db, Record, User, AuditEvent
 from .ledger import add_audit
+from .validation import date_string
 
 bp = Blueprint('admin', __name__)
 
@@ -118,8 +121,28 @@ def audit():
         query = query.where(AuditEvent.record_id == request.args['record_id'])
     if request.args.get('kind'):
         query = query.where(AuditEvent.kind == request.args['kind'])
+    start, end = request.args.get('start'), request.args.get('end')
+    for key, value in (('start', start), ('end', end)):
+        if value:
+            date_string(value, key)
+    if start and end and start > end:
+        raise ValueError('The start date must be on or before the end date.')
+    if start:
+        query = query.where(AuditEvent.created_at >= start)
+    if end:
+        query = query.where(AuditEvent.created_at < (date.fromisoformat(end) + timedelta(days=1)).isoformat())
+    order = request.args.get('order', 'desc')
+    if order not in ('asc', 'desc'):
+        raise ValueError('Order must be asc or desc.')
     count = db.session.scalar(db.select(db.func.count()).select_from(query.subquery()))
-    rows = db.session.scalars(query.order_by(AuditEvent.created_at.desc()).offset((page - 1) * size).limit(size)).all()
+    direction = lambda column: column.asc() if order == 'asc' else column.desc()
+    query = query.order_by(direction(AuditEvent.created_at), direction(AuditEvent.id))
+    if request.args.get('format') == 'json':
+        rows = db.session.scalars(query).all()
+        payload = json.dumps([row.to_dict() for row in rows], ensure_ascii=False, indent=2).encode('utf-8')
+        return send_file(io.BytesIO(payload), mimetype='application/json', as_attachment=True,
+                         download_name=f"hoard-audit-{start or 'all'}-{end or 'all'}.json")
+    rows = db.session.scalars(query.offset((page - 1) * size).limit(size)).all()
     return jsonify(items=[r.to_dict() for r in rows], total=count, page=page, page_size=size)
 
 

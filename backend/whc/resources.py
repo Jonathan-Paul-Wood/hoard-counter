@@ -93,9 +93,9 @@ def collection(resource):
             records = [record for record in records if query in " ".join(str(record.data.get(k) or "") for k in fields).casefold()]
     for field in ("category_id", "subscription_id", "budget_id", "type", "account_class", "currency", "month"):
         if request.args.get(field):
-            records = [r for r in records if r.data.get(field) == request.args[field]]
+            records = [r for r in records if (r.data.get(field) in request.args[field].split(",") if field in ("category_id", "subscription_id") else r.data.get(field) == request.args[field])]
     if request.args.get("tag_id"):
-        records = [r for r in records if request.args["tag_id"] in r.data.get("tag_ids", [])]
+        records = [r for r in records if set(request.args["tag_id"].split(",")).intersection(r.data.get("tag_ids", []))]
     if request.args.get("account_id"):
         account_id = request.args["account_id"]
         records = [r for r in records if account_id in (r.data.get("source_account_id"), r.data.get("destination_account_id"), r.data.get("account_id"))]

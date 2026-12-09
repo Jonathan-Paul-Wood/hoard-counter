@@ -19,7 +19,7 @@ from reportlab.graphics.shapes import Drawing, Rect, String, Line
 from .auth import login_required
 from .models import db, AuditEvent, User
 from .ledger import list_records
-from .analytics import transaction_records, summarize, balance_summary, budget_summary, today, month_start, add_months, dec
+from .analytics import transaction_records, summarize, balance_summary, budget_summary, today, month_start, add_months, dec, matches_selections
 
 bp = Blueprint('reports', __name__)
 
@@ -60,9 +60,9 @@ def report_data(filters):
                     continue
                 if filters.get('currency') and not any(account_records.get(key, {}).get('currency') == filters['currency'] for key in pair):
                     continue
-                if any(filters.get(key) and state.get(key) != filters[key] for key in ('type', 'category_id', 'budget_id', 'subscription_id')):
+                if any(filters.get(key) and state.get(key) != filters[key] for key in ('type', 'budget_id')):
                     continue
-                if filters.get('tag_id') and filters['tag_id'] not in state.get('tag_ids', []):
+                if not matches_selections(state, filters):
                     continue
                 return True
             return False
@@ -209,12 +209,6 @@ def build_pdf(report):
         story.append(table(rows, [87, 245, 110, 90]))
     else:
         story.append(p('No transactions match these filters.', 'Normal'))
-    if report['audit']:
-        story.extend([Spacer(1, 12), p('Change history', 'Heading2')])
-        rows = [['Time (UTC)', 'Record / action', 'Actor / origin']]
-        for event in report['audit']:
-            rows.append([event['created_at'], event['kind'] + ' / ' + event['action'] + '\n' + str(event.get('record_id') or ''), event.get('actor_name', 'System') + ' / ' + event.get('origin', '')])
-        story.append(table(rows, [140, 240, 152]))
     def footer(canvas, document):
         canvas.saveState()
         canvas.setFont('Helvetica', 8)

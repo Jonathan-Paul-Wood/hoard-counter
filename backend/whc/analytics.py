@@ -46,6 +46,15 @@ def add_months(value, count):
     return date(year, month + 1, min(value.day, calendar.monthrange(year, month + 1)[1]))
 
 
+def matches_selections(row, filters):
+    for key in ('category_id', 'subscription_id'):
+        if filters.get(key) and row.get(key) not in filters[key].split(','):
+            return False
+    if filters.get('tag_id') and not set(filters['tag_id'].split(',')).intersection(row.get('tag_ids', [])):
+        return False
+    return True
+
+
 def transaction_records(filters=None):
     filters = filters or {}
     for key in ('start', 'end'):
@@ -67,9 +76,9 @@ def transaction_records(filters=None):
         pair = [row.get('source_account_id'), row.get('destination_account_id')]
         if filters.get('account_id') and filters['account_id'] not in pair:
             continue
-        if any(filters.get(key) and row.get(key) != filters[key] for key in ('type', 'category_id', 'subscription_id', 'budget_id')):
+        if any(filters.get(key) and row.get(key) != filters[key] for key in ('type', 'budget_id')):
             continue
-        if filters.get('tag_id') and filters['tag_id'] not in row.get('tag_ids', []):
+        if not matches_selections(row, filters):
             continue
         if filters.get('account_type') and not any(accounts.get(i, {}).get('type') == filters['account_type'] for i in pair):
             continue

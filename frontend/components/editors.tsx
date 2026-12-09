@@ -12,6 +12,8 @@ import {
 import { api, Entity, errorMessage, today, money } from "@/lib/api";
 import { Button, ErrorBox, Field, Modal, useApp } from "./ui";
 
+import { AttachmentPreview, type PreviewFile } from "./attachment-preview";
+
 export type FieldSpec = {
   name: string;
   label: string;
@@ -293,6 +295,29 @@ export function TransactionEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [selectedAttachment, setSelectedAttachment] = useState("");
+  const previewFiles: PreviewFile[] = [
+    ...attachments.map((a) => ({
+      id: a.id,
+      name: a.original_name || a.filename || a.name || "Attachment",
+      mime: a.mime_type,
+      size: a.size || 0,
+      kind: a.kind,
+    })),
+    ...files.map((item, index) => ({
+      id: `pending-${index}`,
+      name: item.file.name,
+      mime: item.file.type,
+      size: item.file.size,
+      file: item.file,
+      kind: item.kind,
+    })),
+  ];
+  const activeAttachment = previewFiles.some(
+    (file) => file.id === selectedAttachment,
+  )
+    ? selectedAttachment
+    : previewFiles[0]?.id || "";
   const [completedUploads, setCompletedUploads] = useState<number[]>([]);
   const [createAnother, setCreateAnother] = useState(false);
   useEffect(() => {
@@ -753,14 +778,26 @@ export function TransactionEditor({
             Receipts & item images
           </h3>
           {attachments.map((a) => (
-            <div className="attachment-row" key={a.id}>
+            <div
+              className={`attachment-row ${activeAttachment === a.id ? "selected" : ""}`}
+              key={a.id}
+            >
               <FileText size={16} />
-              <a
-                href={`/api/v1/attachments/${a.id}`}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                className="attachment-name"
+                aria-pressed={activeAttachment === a.id}
+                onClick={() => setSelectedAttachment(a.id)}
               >
                 {a.original_name || a.filename || a.name || "Attachment"}
+              </button>
+              <a
+                className="icon-button attachment-download"
+                href={`/api/v1/attachments/${a.id}`}
+                download
+                aria-label={`Download ${a.filename || "attachment"}`}
+              >
+                <Download size={15} />
               </a>
               <button
                 type="button"
@@ -773,9 +810,19 @@ export function TransactionEditor({
             </div>
           ))}
           {files.map((item, index) => (
-            <div className="attachment-row" key={index}>
+            <div
+              className={`attachment-row ${activeAttachment === `pending-${index}` ? "selected" : ""}`}
+              key={index}
+            >
               <FileText size={16} />
-              <span>{item.file.name}</span>
+              <button
+                type="button"
+                className="attachment-name"
+                aria-pressed={activeAttachment === `pending-${index}`}
+                onClick={() => setSelectedAttachment(`pending-${index}`)}
+              >
+                {item.file.name}
+              </button>
               <select
                 value={item.kind}
                 onChange={(e) =>
@@ -801,6 +848,11 @@ export function TransactionEditor({
               )}
             </div>
           ))}
+          <AttachmentPreview
+            files={previewFiles}
+            selected={activeAttachment}
+            onSelect={setSelectedAttachment}
+          />
           <label className="upload-zone">
             <Paperclip size={20} />
             <span>
