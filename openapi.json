@@ -839,13 +839,17 @@
                     },
                     "page_size": {
                       "type": "integer"
+                    },
+                    "summary": {
+                      "$ref": "#/components/schemas/TableSummary"
                     }
                   },
                   "required": [
                     "items",
                     "total",
                     "page",
-                    "page_size"
+                    "page_size",
+                    "summary"
                   ]
                 }
               }
@@ -3214,13 +3218,17 @@
                     },
                     "page_size": {
                       "type": "integer"
+                    },
+                    "summary": {
+                      "$ref": "#/components/schemas/TableSummary"
                     }
                   },
                   "required": [
                     "items",
                     "total",
                     "page",
-                    "page_size"
+                    "page_size",
+                    "summary"
                   ]
                 }
               }
@@ -11090,7 +11098,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "transaction_summary": {
+                      "$ref": "#/components/schemas/TableSummary"
+                    }
+                  },
+                  "required": [
+                    "transaction_summary"
+                  ]
                 }
               }
             }
@@ -19122,6 +19138,49 @@
         },
         "required": [
           "operation_id"
+        ]
+      },
+      "TableSummary": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "description": "Exact decimal string. Never send a JSON floating-point number."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "transactions",
+              "monthly"
+            ]
+          },
+          "incomplete": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "basis",
+          "incomplete",
+          "warnings"
         ]
       },
       "AccountInput": {

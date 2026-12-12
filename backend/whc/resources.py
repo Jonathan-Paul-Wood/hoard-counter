@@ -110,6 +110,10 @@ def collection(resource):
         items = currency_definitions()
         return jsonify(items=items, total=len(items), page=1, page_size=len(items))
     records = filtered_records(kind, request.args)
+    extra = {}
+    if kind in ('transaction', 'subscription'):
+        from .table_totals import table_summary
+        extra['summary'] = table_summary([r.data for r in records], request.args, monthly=kind == 'subscription')
     if kind == "transaction":
         records.sort(key=lambda r: (r.data.get("date", ""), r.last_modified), reverse=True)
     elif kind in ("account", "category", "tag", "subscription", "rule", "scenario", "wish"):
@@ -122,7 +126,7 @@ def collection(resource):
             raise ValueError()
     except ValueError:
         raise ApiError("page must be positive and page_size between 1 and 500")
-    return jsonify(items=[public_record(r) for r in records[(page - 1) * size:page * size]], total=len(records), page=page, page_size=size)
+    return jsonify(items=[public_record(r) for r in records[(page - 1) * size:page * size]], total=len(records), page=page, page_size=size, **extra)
 
 
 @bp.get("/<resource>/<record_id>")

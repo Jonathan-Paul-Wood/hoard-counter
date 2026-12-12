@@ -37,6 +37,7 @@ import {
   Panel,
   SpendingBars,
   Stat,
+  TableTotal,
   TrendChart,
   useApp,
   useLoad,
@@ -2025,11 +2026,20 @@ export function Reports() {
               <summary>
                 Transaction detail ({report.data.transactions?.length || 0}{" "}
                 matching records)
+                <TableTotal
+                  summary={report.data.transaction_summary}
+                  error={report.error}
+                  inline
+                />
               </summary>
               <Panel
                 title="Transaction detail"
                 subtitle={`${report.data.transactions?.length || 0} matching records`}
               >
+                <TableTotal
+                  summary={report.data.transaction_summary}
+                  error={report.error}
+                />
                 {report.data.transactions?.length ? (
                   <TransactionTable
                     items={report.data.transactions}

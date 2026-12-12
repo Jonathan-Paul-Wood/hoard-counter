@@ -67,6 +67,8 @@ def report_data(filters):
     for row in rows:
         row.update(source_name=accounts.get(row.get('source_account_id'), ''), destination_name=accounts.get(row.get('destination_account_id'), ''), category_name=categories.get(row.get('category_id'), 'Uncategorized'))
     summary = summarize(rows)
+    from .table_totals import table_summary
+    summary['transaction_summary'] = table_summary(rows, filters)
     comparison = None
     try:
         prior_start, prior_end = previous_period(start, end)

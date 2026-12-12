@@ -23,6 +23,7 @@ import {
   ArrowLeftRight,
 } from "lucide-react";
 import { api, errorMessage, money } from "@/lib/api";
+import type { TableSummary } from "@/lib/generated";
 
 export const AppContext = createContext<any>(null);
 export const useApp = () => useContext(AppContext);
@@ -30,6 +31,10 @@ export function useLoad<T = any>(path: string, initial: T, refresh = 0) {
   const [data, setData] = useState<T>(initial);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [completed, setCompleted] = useState<{
+    path: string;
+    refresh: number;
+  } | null>(null);
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -42,13 +47,65 @@ export function useLoad<T = any>(path: string, initial: T, refresh = 0) {
         if (active) setError(errorMessage(e));
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) {
+          setCompleted({ path, refresh });
+          setLoading(false);
+        }
       });
     return () => {
       active = false;
     };
   }, [path, refresh]);
-  return { data, setData, loading, error };
+  const current = completed?.path === path && completed.refresh === refresh;
+  return {
+    data,
+    setData,
+    loading: loading || !current,
+    error: current ? error : "",
+  };
+}
+
+export function TableTotal({
+  summary,
+  loading = false,
+  error = "",
+  monthly = false,
+  inline = false,
+}: {
+  summary?: TableSummary;
+  loading?: boolean;
+  error?: string;
+  monthly?: boolean;
+  inline?: boolean;
+}) {
+  const unavailable =
+    !!error || !summary || summary.incomplete || summary.amount === null;
+  return (
+    <span
+      className={`table-total${inline ? " table-total-inline" : ""}`}
+      role="status"
+      aria-live="polite"
+    >
+      <span>{monthly ? "Monthly equivalent SUM" : "SUM total"}</span>
+      <strong>
+        {loading
+          ? "Calculating…"
+          : unavailable
+            ? "Total unavailable"
+            : `${money(summary.amount, summary.currency)} ${summary.currency}`}
+      </strong>
+      {!loading && !error && summary?.warnings?.length ? (
+        <span className="table-total-warning">
+          {summary.warnings.join(" ")}
+        </span>
+      ) : null}
+      {monthly && !inline && (
+        <span className="table-total-hint">
+          Typical monthly net amount · active subscriptions today
+        </span>
+      )}
+    </span>
+  );
 }
 export function Button({
   children,

@@ -3381,3 +3381,32 @@ th {
   font-size: 12px;
   line-height: 1.6;
 }
+
+.table-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.table-total strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.table-total-warning,
+.table-total-hint {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 12px;
+}
+.table-total-inline {
+  display: inline-flex;
+  padding: 0;
+  margin-left: 20px;
+  border: 0;
+}
+.table-total-inline strong {
+  font-size: 16px;
+}

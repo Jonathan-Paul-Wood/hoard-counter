@@ -1,10 +1,11 @@
-import type { EntityMeta } from "./generated";
+import type { EntityMeta, TableSummary } from "./generated";
 export type Entity = EntityMeta & { [key: string]: any };
 export type ListResult<T = Entity> = {
   items: T[];
   total: number;
   page: number;
   page_size: number;
+  summary?: TableSummary;
 };
 export type Session = {
   user: { id: string; username: string; role: string } | null;

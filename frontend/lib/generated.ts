@@ -135,6 +135,8 @@ export type PendingReview = { pending_count: number; jobs: Array<ImportJob>; row
 
 export type PendingSave = { operation_id: string; approve?: boolean; rows?: Array<StatementRow>; deleted?: Array<{ id: string; revision: number }> };
 
+export type TableSummary = { amount: string | null; currency: string; basis: "transactions" | "monthly"; incomplete: boolean; warnings: Array<string> };
+
 export type AccountInput = { name: string; type: string; account_class?: "asset" | "liability" | "income" | "expense" | "equity"; currency?: string; opening_balance?: string; opening_date?: string; account_number?: string | null; description?: string; closed_on?: string | null; opening_currency?: string };
 
 export type TransactionInput = { source_account_id: string; destination_account_id: string; date: string; amount: string; destination_amount?: string; description: string; type: "Income" | "Expense" | "Transfer"; currency?: string; category_id?: string | null; tag_ids?: Array<string>; notes?: string | null; subscription_id?: string | null; subscription_date?: string | null; is_refund?: boolean; investment_fee?: boolean; wish_id?: string | null; wish_direction?: "add" | "remove"; budget_id?: string | null; destination_currency?: string };

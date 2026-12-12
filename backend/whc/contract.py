@@ -153,6 +153,7 @@ def specification():
         if method != 'get':
             value['parameters'] = [{'in': 'header', 'name': 'X-CSRF-Token', 'required': True, 'schema': string()}]
         return value
+    schemas['TableSummary'] = obj({'amount': {'anyOf': [MONEY, {'type': 'null'}]}, 'currency': string(), 'basis': string(enum=['transactions', 'monthly']), 'incomplete': {'type': 'boolean'}, 'warnings': {'type': 'array', 'items': string()}}, ['amount', 'currency', 'basis', 'incomplete', 'warnings'])
     for plural, name in [('accounts', 'Account'), ('transactions', 'Transaction'), ('categories', 'Category'), ('tags', 'Tag'), ('subscriptions', 'Subscription'), ('rules', 'Rule'), ('budgets', 'Budget'), ('wishlists', 'Wish'), ('rates', 'Rate'), ('valuations', 'Valuation'), ('scenarios', 'Scenario'), ('currencies', 'Currency')]:
         writable = deepcopy(schemas[name])
         for key in ('id', 'revision', 'last_modified', 'deleted', 'balance', 'balance_usd', 'signed_balance', 'signed_balance_usd', 'as_of', 'valuation_date', 'missing_rate', 'usd_amount', 'opening_fx_rate', 'fx_rate', 'destination_fx_rate', 'import_sources', 'import_batch_id', 'enabled', 'closed', 'contributing', 'status', 'remaining'):
@@ -170,6 +171,10 @@ def specification():
         schemas[name + 'Input'] = writable
         item_schema = ref('CurrencyDefinition' if name == 'Currency' else 'Journal' if name == 'Transaction' else name)
         paths['/' + plural] = {'get': operation('List ' + plural, obj({'items': {'type': 'array', 'items': item_schema}, 'total': {'type': 'integer'}, 'page': {'type': 'integer'}, 'page_size': {'type': 'integer'}}, ['items', 'total', 'page', 'page_size'])), 'post': operation('Create ' + name.lower(), ref(name), ref(name + 'Input'), 'post')}
+        if plural in ('transactions', 'subscriptions'):
+            response = paths['/' + plural]['get']['responses']['200']['content']['application/json']['schema']
+            response['properties']['summary'] = ref('TableSummary')
+            response['required'].append('summary')
         paths['/' + plural]['get']['parameters'] = [{'name': k, 'in': 'query', 'schema': {'type': 'integer'} if k in ('page', 'page_size') else string()} for k in ('page', 'page_size', 'q', 'start', 'end', 'account_id', 'category_id', 'tag_id', 'currency', 'type', 'subscription_id', 'budget_id', 'wish_id', 'month')]
         patch = deepcopy(writable)
         if name == 'Account':
@@ -289,6 +294,7 @@ def specification():
             if parameter['name'] in ('category_id', 'tag_id', 'subscription_id'):
                 parameter['schema'] = string()
                 parameter['description'] = 'One ID or comma-separated IDs. Matches any selected value; different filters combine with AND. Omit for all records.'
+    paths['/reports/data']['get']['responses']['200']['content']['application/json']['schema'] = obj({'transaction_summary': ref('TableSummary')}, ['transaction_summary'])
     paths['/reports/pdf']['get']['description'] = 'Financial report without audit history.'
     paths['/audit']['get']['description'] = 'Filter by inclusive UTC calendar dates; omitted dates include all history. format=json downloads every matching event in the requested order, without pagination.'
     paths['/audit']['get']['responses']['200']['content']['application/json']['schema'] = {'anyOf': [listing('AuditEvent', paginated=True), {'type': 'array', 'items': ref('AuditEvent')}]}

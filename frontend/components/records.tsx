@@ -51,6 +51,7 @@ import {
   Pagination,
   Panel,
   Stat,
+  TableTotal,
   TypeBadge,
   useApp,
   useLoad,
@@ -954,6 +955,7 @@ export function Transactions({
           </div>
         )}
         <ErrorBox error={error} />
+        <TableTotal summary={data.summary} loading={loading} error={error} />
         {loading ? (
           <Loading />
         ) : data.items.length ? (
@@ -1564,6 +1566,9 @@ export function ResourceTable({
           </div>
         )}
         <ErrorBox error={error} />
+        {resource === "subscriptions" && (
+          <TableTotal summary={data.summary} loading={loading} error={error} monthly />
+        )}
         {loading ? (
           <Loading />
         ) : data.items.length ? (
