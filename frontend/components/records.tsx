@@ -64,6 +64,7 @@ import {
   TransactionEditor,
 } from "./editors";
 import { TransactionImport } from "./transaction-import";
+import { TransactionBulkEdit } from "./transaction-bulk-edit";
 import { RunRules } from "./run-rules";
 
 export function useFields(resource: string): FieldSpec[] {
@@ -739,6 +740,7 @@ export function Transactions({
   );
   const [importOpen, setImportOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const importSummary = useImportSummary(!reviewOpen && !importOpen, version);
   const pendingCount = importSummary.summary?.pending_count || 0;
   const [page, setPage] = useState(1);
@@ -801,7 +803,7 @@ export function Transactions({
         />
       )}
       {!embedded && (
-        <div className="import-status toolbar">
+        <div className="utility-actions toolbar">
           <span>
             {importSummary.checking
               ? "Checking import jobs…"
@@ -819,6 +821,15 @@ export function Transactions({
             Check summary
           </Button>
           <ErrorBox error={importSummary.error} />
+          <Button
+            className="edit-filtered"
+            variant="secondary"
+            disabled={loading || !!error || !data.total}
+            onClick={() => setBulkEditOpen(true)}
+          >
+            <Pencil size={16} />
+            Edit filtered
+          </Button>
         </div>
       )}
       <Panel
@@ -978,6 +989,12 @@ export function Transactions({
           resource="transactions"
           record={removed}
           onClose={() => setRemoved(null)}
+        />
+      )}
+      {bulkEditOpen && (
+        <TransactionBulkEdit
+          filters={filters}
+          onClose={() => setBulkEditOpen(false)}
         />
       )}
       {importOpen && <TransactionImport onClose={() => setImportOpen(false)} />}

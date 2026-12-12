@@ -75,6 +75,12 @@ export type RuleReapplyInput = { transaction_ids: Array<string> };
 
 export type RuleRunInput = { rule_ids: Array<string>; account_ids?: Array<string>; start?: string; end?: string };
 
+export type TransactionBulkTarget = { id: string; revision: number };
+
+export type TransactionBulkPreview = { targets: Array<TransactionBulkTarget>; total: number };
+
+export type TransactionBulkInput = { targets: Array<TransactionBulkTarget>; field: "date" | "description" | "type" | "source_account_id" | "destination_account_id" | "amount" | "currency" | "destination_amount" | "destination_currency" | "category_id" | "tag_ids" | "notes" | "is_refund" | "investment_fee" | "budget_id" | "subscription_id" | "subscription_date"; value: string | null | boolean | Array<string> };
+
 export type RuleRunResult = { total: number };
 
 export type DraftRuleInput = { transactions: Array<StatementTransaction> };

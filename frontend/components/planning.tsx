@@ -7,7 +7,6 @@ import { useState, useEffect, useRef } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  CalendarDays,
   ChevronRight,
   Download,
   Plus,
@@ -53,12 +52,27 @@ import {
 
 export function Dashboard() {
   const { version, accounts, navigate } = useApp();
-  const [month, setMonth] = useState(monthNow());
+  const [month, setMonth] = useState(monthNow);
+  const [yearInput, setYearInput] = useState(() => month.slice(0, 4));
   const [editor, setEditor] = useState<Entity | null | undefined>();
+  const year = Number(month.slice(0, 4));
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [
+    31,
+    leapYear ? 29 : 28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+  ][Number(month.slice(5)) - 1];
   const start = `${month}-01`,
-    end = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0)
-      .toISOString()
-      .slice(0, 10);
+    end = `${month}-${daysInMonth}`;
   const { data, loading, error } = useLoad<any>(
     `/dashboard?start=${start}&end=${end}`,
     null,
@@ -77,14 +91,51 @@ export function Dashboard() {
         subtitle="A quiet place to keep your hoard finances in order."
         action={
           <>
-            <label className="period-picker">
-              <CalendarDays size={16} />
+            <div className="overview-period-inputs">
               <input
-                type="month"
-                value={month}
-                onChange={(e) => setMonth(e.target.value)}
+                aria-label="Year"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                placeholder="YYYY"
+                value={yearInput}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (!/^\d{0,4}$/.test(value)) return;
+                  setYearInput(value);
+                  if (value.length === 4)
+                    setMonth(`${value}-${month.slice(5)}`);
+                }}
+                onBlur={() => setYearInput(month.slice(0, 4))}
               />
-            </label>
+              <select
+                aria-label="Month"
+                value={month.slice(5)}
+                onChange={(e) =>
+                  setMonth(`${month.slice(0, 4)}-${e.target.value}`)
+                }
+              >
+                {[
+                  "January",
+                  "February",
+                  "March",
+                  "April",
+                  "May",
+                  "June",
+                  "July",
+                  "August",
+                  "September",
+                  "October",
+                  "November",
+                  "December",
+                ].map((name, index) => (
+                  <option key={name} value={String(index + 1).padStart(2, "0")}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <AddButton onClick={() => setEditor(null)}>
               Add transaction
             </AddButton>

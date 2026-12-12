@@ -68,6 +68,9 @@ SCHEMAS.update({
     'RulePreviewResult': obj({'before': {'type': 'object'}, 'after': {'type': 'object'}}, ['before', 'after']),
     'RuleReapplyInput': obj({'transaction_ids': {'type': 'array', 'items': ID, 'minItems': 1, 'maxItems': 500}}, ['transaction_ids']),
     'RuleRunInput': obj({'rule_ids': {'type': 'array', 'items': ID, 'minItems': 1}, 'account_ids': {'type': 'array', 'items': ID}, 'start': string(description='Inclusive start date, or empty for no lower bound'), 'end': string(description='Inclusive end date, or empty for no upper bound')}, ['rule_ids']),
+    'TransactionBulkTarget': obj({'id': ID, 'revision': {'type': 'integer', 'minimum': 1}}, ['id', 'revision']),
+    'TransactionBulkPreview': obj({'targets': {'type': 'array', 'items': ref('TransactionBulkTarget')}, 'total': {'type': 'integer'}}, ['targets', 'total']),
+    'TransactionBulkInput': obj({'targets': {'type': 'array', 'items': ref('TransactionBulkTarget'), 'minItems': 1}, 'field': string(enum=['date', 'description', 'type', 'source_account_id', 'destination_account_id', 'amount', 'currency', 'destination_amount', 'destination_currency', 'category_id', 'tag_ids', 'notes', 'is_refund', 'investment_fee', 'budget_id', 'subscription_id', 'subscription_date']), 'value': {'anyOf': [string(), {'type': 'null'}, {'type': 'boolean'}, {'type': 'array', 'items': ID}]}}, ['targets', 'field', 'value']),
     'RuleRunResult': obj({'total': {'type': 'integer'}}, ['total']),
     'DraftRuleInput': obj({'transactions': {'type': 'array', 'items': ref('StatementTransaction'), 'minItems': 1, 'maxItems': 1000}}, ['transactions']),
     'DraftRuleResult': obj({'transactions': {'type': 'array', 'items': ref('StatementTransaction')}}, ['transactions']),
@@ -173,6 +176,8 @@ def specification():
                 paths['/' + plural][method]['description'] = 'Administrator access is required. Built-in currency definitions are read-only.'
             for method in ('patch', 'delete'):
                 paths['/' + plural + '/{id}'][method]['description'] = 'Administrator access is required. Built-in currency definitions are read-only.'
+    paths['/transactions/bulk-edit/preview'] = {'get': operation('Preview all filtered transaction identifiers and revisions', ref('TransactionBulkPreview'))}
+    paths['/transactions/bulk-edit'] = {'post': operation('Edit one field on previewed transactions atomically', ref('RuleRunResult'), ref('TransactionBulkInput'), 'post')}
     paths['/transactions']['get']['parameters'].append({'name': 'include_system', 'in': 'query', 'schema': {'type': 'boolean', 'default': False}, 'description': 'Include opening, valuation, and reconciliation journals.'})
     for resource, fields in [('transactions', ['description', 'date', 'category', 'account', 'amount']), ('valuations', ['account_id', 'date', 'amount']), ('subscriptions', ['name', 'amount', 'frequency', 'start_date', 'end_date', 'type'])]:
         paths['/' + resource]['get']['parameters'].extend([
@@ -281,4 +286,5 @@ def specification():
     paths['/performance']['get']['parameters'] = [query('account_id', ID, required=True)]
     paths['/exports']['get']['parameters'] = [query('format', string(enum=['archive', 'accounts', 'transactions'], default='archive')), query('template', {'type': 'boolean', 'default': False})]
     paths['/exports']['get']['responses']['200']['content']['text/csv'] = {'schema': string(format='binary')}
+    paths['/transactions/bulk-edit/preview']['get']['parameters'] = [parameter for parameter in paths['/transactions']['get']['parameters'] if parameter['name'] not in ('page', 'page_size', 'include_system', 'sort_by', 'sort_direction')]
     return {'openapi': '3.1.0', 'info': {'title': 'Hoard Counter', 'version': '1.0.0', 'description': 'One hoard, exact decimal amounts, optimistic revisions, authenticated session cookies and CSRF protection.'}, 'servers': [{'url': '/api/v1'}], 'security': [{'sessionCookie': []}], 'paths': paths, 'components': {'schemas': schemas, 'securitySchemes': {'sessionCookie': {'type': 'apiKey', 'in': 'cookie', 'name': 'session'}}}}

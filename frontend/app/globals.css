@@ -430,6 +430,17 @@ input[type="file"]::file-selector-button {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+.overview-period-inputs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.overview-period-inputs input {
+  width: 80px;
+}
+.overview-period-inputs select {
+  width: 135px;
+}
 .period-picker {
   display: flex;
   align-items: center;
@@ -3201,6 +3212,7 @@ th {
 
 .import-review-rule-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   margin-left: auto;
 }
@@ -3319,6 +3331,10 @@ th {
 .attachment-metadata {
   padding: 24px 8px;
 }
-.import-status {
+.utility-actions {
   flex-wrap: wrap;
+}
+
+.utility-actions .edit-filtered {
+  margin-left: auto;
 }

@@ -71,17 +71,11 @@ def metadata():
                    timezone=current_app.config.get("HOUSEHOLD_TIMEZONE", "America/New_York"), default_currency="USD")
 
 
-@bp.get("/<resource>")
-@login_required
-def collection(resource):
-    kind = kind_for(resource)
-    if kind == "currency":
-        items = currency_definitions()
-        return jsonify(items=items, total=len(items), page=1, page_size=len(items))
+def filtered_records(kind, args):
     records = list_records(kind)
-    if kind == "transaction" and request.args.get("include_system") != "true":
+    if kind == "transaction" and args.get("include_system") != "true":
         records = [record for record in records if not record.data.get("system")]
-    query = request.args.get("q", "").casefold()
+    query = args.get("q", "").casefold()
     if query:
         fields = ("name", "description", "notes", "account_number") if kind == "account" else ("name", "description", "notes")
         if kind == 'valuation':
@@ -92,18 +86,29 @@ def collection(resource):
         else:
             records = [record for record in records if query in " ".join(str(record.data.get(k) or "") for k in fields).casefold()]
     for field in ("category_id", "subscription_id", "budget_id", "type", "account_class", "currency", "month"):
-        if request.args.get(field):
-            records = [r for r in records if (r.data.get(field) in request.args[field].split(",") if field in ("category_id", "subscription_id") else r.data.get(field) == request.args[field])]
-    if request.args.get("tag_id"):
-        records = [r for r in records if set(request.args["tag_id"].split(",")).intersection(r.data.get("tag_ids", []))]
-    if request.args.get("account_id"):
-        account_id = request.args["account_id"]
+        if args.get(field):
+            records = [r for r in records if (r.data.get(field) in args[field].split(",") if field in ("category_id", "subscription_id") else r.data.get(field) == args[field])]
+    if args.get("tag_id"):
+        records = [r for r in records if set(args["tag_id"].split(",")).intersection(r.data.get("tag_ids", []))]
+    if args.get("account_id"):
+        account_id = args["account_id"]
         records = [r for r in records if account_id in (r.data.get("source_account_id"), r.data.get("destination_account_id"), r.data.get("account_id"))]
     for query_field, comparison in (("start", lambda a, b: a >= b), ("end", lambda a, b: a <= b)):
-        when = request.args.get(query_field) or request.args.get(query_field + "_date")
+        when = args.get(query_field) or args.get(query_field + "_date")
         if when:
             date_string(when)
             records = [r for r in records if comparison(r.data.get("date", ""), when)]
+    return records
+
+
+@bp.get("/<resource>")
+@login_required
+def collection(resource):
+    kind = kind_for(resource)
+    if kind == "currency":
+        items = currency_definitions()
+        return jsonify(items=items, total=len(items), page=1, page_size=len(items))
+    records = filtered_records(kind, request.args)
     if kind == "transaction":
         records.sort(key=lambda r: (r.data.get("date", ""), r.last_modified), reverse=True)
     elif kind in ("account", "category", "tag", "subscription", "rule", "scenario"):
@@ -269,3 +274,46 @@ def reapply_rule(rule_id):
             changed.append(save_record("transaction", data, g.user, record.id, record.revision, "rule", False).to_dict())
     db.session.commit()
     return jsonify(items=changed, total=len(changed))
+
+
+@bp.get('/transactions/bulk-edit/preview')
+@login_required
+def preview_bulk_edit():
+    records = [r for r in filtered_records('transaction', request.args) if not r.data.get('system')]
+    return jsonify(targets=[dict(id=r.id, revision=r.revision) for r in records], total=len(records))
+
+
+@bp.post('/transactions/bulk-edit')
+@login_required
+def bulk_edit_transactions():
+    from .statement_import import FIELDS
+    data = body()
+    field, value, targets = data.get('field'), data.get('value'), data.get('targets')
+    if not isinstance(field, str) or field not in FIELDS or 'value' not in data:
+        raise ApiError('Choose a transaction field and value.')
+    valid = (type(value) is bool if field in ('is_refund', 'investment_fee') else
+             isinstance(value, list) and all(isinstance(tag, str) for tag in value) if field == 'tag_ids' else
+             isinstance(value, str) or (field in ('category_id', 'budget_id', 'subscription_id', 'subscription_date') and value is None))
+    if not valid:
+        raise ApiError(f'Invalid {field} value.')
+    if not isinstance(targets, list) or not targets or any(
+            not isinstance(t, dict) or not isinstance(t.get('id'), str) or
+            type(t.get('revision')) is not int or t['revision'] < 1 for t in targets):
+        raise ApiError('Provide transaction identifiers and revisions.')
+    if len({t['id'] for t in targets}) != len(targets):
+        raise ApiError('Transaction identifiers must be unique.')
+    records = [(get_record('transaction', t['id']), t['revision']) for t in targets]
+    for record, revision in records:
+        if record.data.get('system'):
+            raise ApiError('System journals cannot be bulk edited.')
+        if record.revision != revision:
+            raise ApiError('A transaction changed since this preview. Close and reopen the bulk editor.', 409, 'revision_conflict')
+    for record, revision in records:
+        patch = {field: value}
+        if field == 'type' and value != 'Expense':
+            patch.update(is_refund=False, investment_fee=False)
+        if field == 'subscription_id':
+            patch['subscription_date'] = None
+        save_record('transaction', patch, g.user, record.id, revision, apply_rules=False)
+    db.session.commit()
+    return jsonify(total=len(records))

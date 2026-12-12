@@ -11,6 +11,7 @@ import {
   editReviewTransaction,
   type ReviewOrder,
 } from "@/lib/import-review";
+import { bulkFields } from "@/lib/transaction-bulk-fields";
 import { useImportSummary } from "./import-summary";
 import {
   hasActiveImportJobs,
@@ -40,26 +41,6 @@ const importSteps = [
   "identifying_accounts",
   "determining_categories",
 ] as const;
-
-const bulkFields = {
-  date: "Date",
-  description: "Description",
-  type: "Type",
-  source_account_id: "Source account",
-  destination_account_id: "Destination account",
-  amount: "Amount",
-  currency: "Currency",
-  destination_amount: "Destination amount",
-  destination_currency: "Destination currency",
-  category_id: "Category",
-  tag_ids: "Tags",
-  notes: "Notes",
-  is_refund: "Refund",
-  investment_fee: "Investment fee",
-  budget_id: "Budget",
-  subscription_id: "Subscription",
-  subscription_date: "Subscription occurrence",
-} satisfies Record<keyof StatementTransaction, string>;
 
 function ImportStepDots({
   file,
@@ -559,6 +540,9 @@ export function TransactionImport({
   }, [focusedError, filters, order, direction]);
   const visibleIds = new Set(visibleRows.map((row) => row.id));
   const selected = visibleRows.filter((row) => row.selected);
+  const selectedDuplicates = selected.filter(
+    (row) => row.duplicate_ids?.length,
+  );
   const bulkOptions: { value: string; label: string }[] | undefined =
     bulkField === "type"
       ? ["Income", "Expense", "Transfer"].map((value) => ({
@@ -705,7 +689,7 @@ export function TransactionImport({
     >
       <div className="statement-import-body">
         {reviewing && (
-          <div className="toolbar import-status">
+          <div className="toolbar utility-actions">
             <span>
               {importSummary.checking
                 ? "Checking import jobs…"
@@ -1137,6 +1121,16 @@ export function TransactionImport({
                   Deselect all
                 </Button>
                 <div className="import-review-rule-actions">
+                  <Button
+                    variant="secondary"
+                    disabled={!selectedDuplicates.length}
+                    onClick={() =>
+                      setDeleteIds(selectedDuplicates.map((row) => row.id))
+                    }
+                  >
+                    Remove selected potential duplicates (
+                    {selectedDuplicates.length})
+                  </Button>
                   <Button
                     variant="secondary"
                     aria-label="Delete selected drafts"
