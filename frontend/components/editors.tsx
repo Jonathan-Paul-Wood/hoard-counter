@@ -256,29 +256,48 @@ export function TransactionEditor({
     notify,
     refresh,
   } = useApp();
-  const [values, setValues] = useState<any>({
-    type: "Expense",
-    source_account_id: "",
-    destination_account_id: "",
-    date: today(),
-    amount: "",
-    currency: "",
-    destination_currency: "",
-    destination_amount: "",
-    description: "",
-    category_id: "",
-    tag_ids: [],
-    notes: "",
-    budget_id: "",
-    wish_id: "",
-    wish_direction: "add",
-    subscription_id: "",
-    subscription_date: "",
-    is_refund: false,
-    investment_fee: false,
-    fee_amount: "",
-    ...preset,
-    ...record,
+  const [values, setValues] = useState<any>(() => {
+    const initial = {
+      type: "Expense",
+      source_account_id: "",
+      destination_account_id: "",
+      date: today(),
+      amount: "",
+      currency: "",
+      destination_currency: "",
+      destination_amount: "",
+      description: "",
+      category_id: "",
+      tag_ids: [],
+      notes: "",
+      budget_id: "",
+      wish_id: "",
+      wish_direction: "add",
+      subscription_id: "",
+      subscription_date: "",
+      is_refund: false,
+      investment_fee: false,
+      fee_amount: "",
+      ...preset,
+      ...record,
+    };
+    if (!record) {
+      if (initial.type === "Expense" && !initial.destination_account_id)
+        initial.destination_account_id =
+          accounts.find(
+            (a: Entity) =>
+              !a.closed_on &&
+              (initial.is_refund
+                ? ["asset", "liability"].includes(a.account_class)
+                : a.account_class === "expense"),
+          )?.id || "";
+      if (initial.type === "Income" && !initial.source_account_id)
+        initial.source_account_id =
+          accounts.find(
+            (a: Entity) => !a.closed_on && a.account_class === "income",
+          )?.id || "";
+    }
+    return initial;
   });
   const [budgets, setBudgets] = useState<Entity[]>([]);
   const [budgetError, setBudgetError] = useState("");
@@ -540,8 +559,22 @@ export function TransactionEditor({
                 className={values.type === type ? "active" : ""}
                 onClick={() => {
                   put("type", type);
-                  put("source_account_id", "");
-                  put("destination_account_id", "");
+                  put(
+                    "source_account_id",
+                    type === "Income"
+                      ? eligibleAccounts.find(
+                          (a: Entity) => a.account_class === "income",
+                        )?.id || ""
+                      : "",
+                  );
+                  put(
+                    "destination_account_id",
+                    type === "Expense"
+                      ? eligibleAccounts.find(
+                          (a: Entity) => a.account_class === "expense",
+                        )?.id || ""
+                      : "",
+                  );
                   put("is_refund", false);
                   put("investment_fee", false);
                 }}
