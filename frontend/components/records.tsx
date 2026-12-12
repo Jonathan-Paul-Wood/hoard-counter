@@ -646,6 +646,11 @@ export function TransactionTable({
                 </button>
                 <div className="cell-sub">
                   <TypeBadge type={t.type} refund={t.is_refund} />
+                  {t.wish_id && (
+                    <span className="recurring-dot" title="Linked to wishlist">
+                      Wishlist
+                    </span>
+                  )}
                   {t.budget_id && (
                     <span className="recurring-dot" title="Linked to budget">
                       Budget

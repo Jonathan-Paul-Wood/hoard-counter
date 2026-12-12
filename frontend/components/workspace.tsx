@@ -19,6 +19,7 @@ import {
   Settings2,
   ShieldCheck,
   Target,
+  Star,
   TrendingUp,
   X,
   AlertCircle,
@@ -42,6 +43,7 @@ import {
   Reports,
   Subscriptions,
 } from "./planning";
+import { Wishlist } from "./wishlist";
 import { Settings } from "./settings";
 import { DragonCaveArt, HoardMark, HoardCoinsIcon } from "./hoard-art";
 
@@ -50,6 +52,7 @@ const nav = [
   { id: "accounts", label: "Accounts", icon: Landmark },
   { id: "transactions", label: "Transactions", icon: ArrowRightLeft },
   { id: "budgets", label: "Budgets", icon: Target },
+  { id: "wishlists", label: "Wishlist", icon: Star },
   { id: "subscriptions", label: "Subscriptions", icon: CalendarDays },
   { id: "forecasts", label: "Forecasts", icon: ChartNoAxesCombined },
   { id: "investments", label: "Investments", icon: TrendingUp },
@@ -86,6 +89,7 @@ export default function Workspace() {
   const [accounts, setAccounts] = useState<Entity[]>([]);
   const [categories, setCategories] = useState<Entity[]>([]);
   const [tags, setTags] = useState<Entity[]>([]);
+  const [wishes, setWishes] = useState<Entity[]>([]);
   const [subscriptions, setSubscriptions] = useState<Entity[]>([]);
   const [meta, setMeta] = useState<any>(null);
   const [hoardName, setHoardName] = useState("Our hoard");
@@ -137,15 +141,17 @@ export default function Workspace() {
       allRecords("categories"),
       allRecords("tags"),
       allRecords("subscriptions"),
+      allRecords("wishlists"),
       api("/meta"),
       api("/settings"),
     ])
-      .then(([a, c, t, s, m, preferences]) => {
+      .then(([a, c, t, s, w, m, preferences]) => {
         if (active) {
           setAccounts(a);
           setCategories(c);
           setTags(t);
           setSubscriptions(s);
+          setWishes(w);
           setCurrencyPrecisions(m.currencies || []);
           setMeta(m);
           setHoardName(preferences.household_name || "Our hoard");
@@ -201,6 +207,7 @@ export default function Workspace() {
     accounts: <Accounts />,
     transactions: <Transactions />,
     budgets: <Budgets />,
+    wishlists: <Wishlist />,
     subscriptions: <Subscriptions />,
     forecasts: <Forecasts />,
     investments: <Investments />,
@@ -215,6 +222,7 @@ export default function Workspace() {
         categories,
         tags,
         subscriptions,
+        wishes,
         meta,
         version,
         refresh,

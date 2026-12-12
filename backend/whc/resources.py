@@ -12,9 +12,10 @@ from .validation import ApiError, ACCOUNT_TYPES, INVESTMENT_TYPES, TRANSACTION_T
 bp = Blueprint("resources", __name__)
 RESOURCE_KINDS = {"accounts": "account", "transactions": "transaction", "categories": "category", "tags": "tag",
                   "subscriptions": "subscription", "rules": "rule", "budgets": "budget", "rates": "rate",
-                  "valuations": "valuation", "scenarios": "scenario", "currencies": "currency"}
+                  "valuations": "valuation", "scenarios": "scenario", "currencies": "currency", "wishlists": "wish"}
 
 SORT_FIELDS = {
+    'wish': ('name', 'end_date', 'amount', 'category'),
     'transaction': ('description', 'date', 'category', 'account', 'amount'),
     'valuation': ('account_id', 'date', 'amount'),
     'subscription': ('name', 'amount', 'frequency', 'start_date', 'end_date', 'type'),
@@ -85,7 +86,7 @@ def filtered_records(kind, args):
                 *(str(record.data.get(key) or '') for key in ('date', 'amount', 'currency', 'notes'))]).casefold()]
         else:
             records = [record for record in records if query in " ".join(str(record.data.get(k) or "") for k in fields).casefold()]
-    for field in ("category_id", "subscription_id", "budget_id", "type", "account_class", "currency", "month"):
+    for field in ("category_id", "subscription_id", "budget_id", "wish_id", "type", "account_class", "currency", "month"):
         if args.get(field):
             records = [r for r in records if (r.data.get(field) in args[field].split(",") if field in ("category_id", "subscription_id") else r.data.get(field) == args[field])]
     if args.get("tag_id"):
@@ -111,7 +112,7 @@ def collection(resource):
     records = filtered_records(kind, request.args)
     if kind == "transaction":
         records.sort(key=lambda r: (r.data.get("date", ""), r.last_modified), reverse=True)
-    elif kind in ("account", "category", "tag", "subscription", "rule", "scenario"):
+    elif kind in ("account", "category", "tag", "subscription", "rule", "scenario", "wish"):
         records.sort(key=lambda r: r.data.get("name", "").casefold())
     if request.args.get('sort_by'):
         records = sort_records(records, kind, request.args['sort_by'], request.args.get('sort_direction', 'asc'))
@@ -317,3 +318,23 @@ def bulk_edit_transactions():
         save_record('transaction', patch, g.user, record.id, revision, apply_rules=False)
     db.session.commit()
     return jsonify(total=len(records))
+
+
+@bp.post('/wishlists/estimate')
+@login_required
+def estimate_wish():
+    from .wishlists import validate_schedule, savings_plan
+    data = body()
+    validate_schedule(data)
+    return jsonify(savings_plan(data))
+
+
+@bp.get('/wishlist-summary')
+@login_required
+def wishlist_summary():
+    from .analytics import today
+    from .wishlists import wish_summary
+    as_of = date.fromisoformat(date_string(request.args.get('as_of', today().isoformat()), 'as_of'))
+    transfers = [r for r in list_records('transaction') if r.data.get('type') == 'Transfer']
+    items = [wish_summary(r, transfers, as_of) for r in list_records('wish')]
+    return jsonify(items=items, as_of=as_of.isoformat())

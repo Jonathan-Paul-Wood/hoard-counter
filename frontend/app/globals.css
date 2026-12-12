@@ -3338,3 +3338,46 @@ th {
 .utility-actions .edit-filtered {
   margin-left: auto;
 }
+
+.wishlist-toolbar, .wishlist-filters, .wish-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.wishlist-toolbar {
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+.wishlist-filters {
+  gap: 20px;
+}
+.wishlist-table {
+  min-width: 1050px;
+}
+.wish-progress {
+  min-width: 240px;
+}
+.wish-progress .budget-title {
+  font-size: 11px;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.wish-actions {
+  justify-content: flex-end;
+  min-width: 190px;
+  gap: 5px;
+}
+.wish-estimate {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f4f7ee;
+  font-size: 13px;
+}
+.wish-estimate p {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}

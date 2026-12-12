@@ -246,8 +246,16 @@ export function TransactionEditor({
   onClose: () => void;
   preset?: Partial<Entity>;
 }) {
-  const { accounts, categories, tags, subscriptions, meta, notify, refresh } =
-    useApp();
+  const {
+    accounts,
+    categories,
+    tags,
+    subscriptions,
+    wishes,
+    meta,
+    notify,
+    refresh,
+  } = useApp();
   const [values, setValues] = useState<any>({
     type: "Expense",
     source_account_id: "",
@@ -262,6 +270,8 @@ export function TransactionEditor({
     tag_ids: [],
     notes: "",
     budget_id: "",
+    wish_id: "",
+    wish_direction: "add",
     subscription_id: "",
     subscription_date: "",
     is_refund: false,
@@ -338,6 +348,9 @@ export function TransactionEditor({
     setValues((v: any) => ({
       ...v,
       [name]: value,
+      ...(name === "type" && value !== "Transfer"
+        ? { wish_id: "", wish_direction: "add" }
+        : {}),
       ...(name === "source_account_id"
         ? {
             currency:
@@ -423,6 +436,7 @@ export function TransactionEditor({
       [
         "category_id",
         "budget_id",
+        "wish_id",
         "subscription_id",
         "subscription_date",
       ].forEach((k) => {
@@ -673,6 +687,48 @@ export function TransactionEditor({
               </select>
               <ErrorBox error={budgetError} />
             </Field>
+            {values.type === "Transfer" && (
+              <>
+                <Field
+                  label="Wishlist item"
+                  hint="Link this transfer to add or remove savings. Targets are tracked in USD."
+                >
+                  <select
+                    value={values.wish_id || ""}
+                    onChange={(e) => put("wish_id", e.target.value)}
+                  >
+                    <option value="">No wish</option>
+                    {(wishes || [])
+                      .filter(
+                        (wish: Entity) =>
+                          (!wish.archived && !wish.fulfilled) ||
+                          wish.id === values.wish_id,
+                      )
+                      .map((wish: Entity) => (
+                        <option key={wish.id} value={wish.id}>
+                          {wish.name}
+                          {wish.archived
+                            ? " (archived)"
+                            : wish.fulfilled
+                              ? " (fulfilled)"
+                              : ""}
+                        </option>
+                      ))}
+                  </select>
+                </Field>
+                {values.wish_id && (
+                  <Field label="Savings effect">
+                    <select
+                      value={values.wish_direction || "add"}
+                      onChange={(e) => put("wish_direction", e.target.value)}
+                    >
+                      <option value="add">Add savings</option>
+                      <option value="remove">Remove savings</option>
+                    </select>
+                  </Field>
+                )}
+              </>
+            )}
             <Field label="Subscription">
               <select
                 value={values.subscription_id || ""}

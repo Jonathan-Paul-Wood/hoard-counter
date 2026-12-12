@@ -43,6 +43,13 @@ SCHEMAS = {
     'Attachment': obj({**META, 'transaction_id': ID, 'filename': string(), 'mime_type': string(), 'kind': string(enum=['receipt', 'item']), 'size': {'type': 'integer'}, 'sha256': string()}, ['id', 'revision', 'last_modified', 'transaction_id', 'filename', 'kind']),
 }
 
+SCHEMAS['WishSchedule'] = obj({'amount': MONEY, 'start_date': DAY, 'end_date': DAY, 'frequency': {'type': 'integer', 'minimum': 1}, 'period': string(enum=['day', 'week', 'month', 'year'])}, ['amount', 'start_date', 'end_date', 'frequency', 'period'])
+SCHEMAS['Wish'] = obj({**META, **SCHEMAS['WishSchedule']['properties'], 'name': string(maxLength=160), 'category_id': {'anyOf': [ID, {'type': 'null'}]}, 'archived': {'type': 'boolean'}, 'fulfilled': {'type': 'boolean'}}, ['id', 'revision', 'last_modified', 'name', 'amount', 'start_date', 'end_date', 'frequency', 'period', 'archived', 'fulfilled'])
+SCHEMAS['WishPlan'] = obj({'planned_deposits': {'type': 'integer'}, 'per_period': MONEY}, ['planned_deposits', 'per_period'])
+SCHEMAS['WishSummary'] = obj({**SCHEMAS['Wish']['properties'], **SCHEMAS['WishPlan']['properties'], **{key: MONEY for key in ('saved', 'remaining', 'expected_saved', 'progress')}, 'deposits_due': {'type': 'integer'}, 'status': string(enum=['upcoming', 'on_track', 'behind', 'funded', 'archived', 'fulfilled'])}, [*SCHEMAS['Wish']['required'], 'planned_deposits', 'per_period', 'saved', 'remaining', 'expected_saved', 'progress', 'deposits_due', 'status'])
+SCHEMAS['WishlistSummary'] = obj({'items': {'type': 'array', 'items': ref('WishSummary')}, 'as_of': DAY}, ['items', 'as_of'])
+SCHEMAS['Transaction']['properties'].update(wish_id={'anyOf': [ID, {'type': 'null'}]}, wish_direction=string(enum=['add', 'remove']))
+
 SCHEMAS['Transaction']['properties']['budget_id'] = {'anyOf': [ID, {'type': 'null'}]}
 SCHEMAS['Budget']['required'].remove('category_id')
 SCHEMAS['Budget']['properties'].update(name=string(maxLength=160), category_id={'anyOf': [ID, {'type': 'null'}]},
@@ -146,13 +153,15 @@ def specification():
         if method != 'get':
             value['parameters'] = [{'in': 'header', 'name': 'X-CSRF-Token', 'required': True, 'schema': string()}]
         return value
-    for plural, name in [('accounts', 'Account'), ('transactions', 'Transaction'), ('categories', 'Category'), ('tags', 'Tag'), ('subscriptions', 'Subscription'), ('rules', 'Rule'), ('budgets', 'Budget'), ('rates', 'Rate'), ('valuations', 'Valuation'), ('scenarios', 'Scenario'), ('currencies', 'Currency')]:
+    for plural, name in [('accounts', 'Account'), ('transactions', 'Transaction'), ('categories', 'Category'), ('tags', 'Tag'), ('subscriptions', 'Subscription'), ('rules', 'Rule'), ('budgets', 'Budget'), ('wishlists', 'Wish'), ('rates', 'Rate'), ('valuations', 'Valuation'), ('scenarios', 'Scenario'), ('currencies', 'Currency')]:
         writable = deepcopy(schemas[name])
         for key in ('id', 'revision', 'last_modified', 'deleted', 'balance', 'balance_usd', 'signed_balance', 'signed_balance_usd', 'as_of', 'valuation_date', 'missing_rate', 'usd_amount', 'opening_fx_rate', 'fx_rate', 'destination_fx_rate', 'import_sources', 'import_batch_id', 'enabled', 'closed', 'contributing', 'status', 'remaining'):
             writable['properties'].pop(key, None)
         writable['required'] = [key for key in writable['required'] if key in writable['properties']]
         if name == 'Account':
             writable['required'] = ['name', 'type']
+        elif name == 'Wish':
+            writable['required'] = ['name', 'amount', 'start_date', 'end_date', 'frequency', 'period']
         elif name == 'Subscription':
             writable['required'] = ['name', 'source_account_id', 'destination_account_id', 'amount', 'start_date']
         writable['properties'].pop('posting_snapshots', None)
@@ -161,7 +170,7 @@ def specification():
         schemas[name + 'Input'] = writable
         item_schema = ref('CurrencyDefinition' if name == 'Currency' else 'Journal' if name == 'Transaction' else name)
         paths['/' + plural] = {'get': operation('List ' + plural, obj({'items': {'type': 'array', 'items': item_schema}, 'total': {'type': 'integer'}, 'page': {'type': 'integer'}, 'page_size': {'type': 'integer'}}, ['items', 'total', 'page', 'page_size'])), 'post': operation('Create ' + name.lower(), ref(name), ref(name + 'Input'), 'post')}
-        paths['/' + plural]['get']['parameters'] = [{'name': k, 'in': 'query', 'schema': {'type': 'integer'} if k in ('page', 'page_size') else string()} for k in ('page', 'page_size', 'q', 'start', 'end', 'account_id', 'category_id', 'tag_id', 'currency', 'type', 'subscription_id', 'budget_id', 'month')]
+        paths['/' + plural]['get']['parameters'] = [{'name': k, 'in': 'query', 'schema': {'type': 'integer'} if k in ('page', 'page_size') else string()} for k in ('page', 'page_size', 'q', 'start', 'end', 'account_id', 'category_id', 'tag_id', 'currency', 'type', 'subscription_id', 'budget_id', 'wish_id', 'month')]
         patch = deepcopy(writable)
         if name == 'Account':
             patch['properties']['currency_change'] = string(enum=['keep', 'relabel'], description='Required when changing currency. Keep historical currencies, or relabel linked transaction sides, opening amounts, valuations, and reconciliations without changing amounts. Future reports reflect changes; exported files remain unchanged.')
@@ -176,10 +185,13 @@ def specification():
                 paths['/' + plural][method]['description'] = 'Administrator access is required. Built-in currency definitions are read-only.'
             for method in ('patch', 'delete'):
                 paths['/' + plural + '/{id}'][method]['description'] = 'Administrator access is required. Built-in currency definitions are read-only.'
+    paths['/wishlists/estimate'] = {'post': operation('Calculate the required savings per scheduled deposit', ref('WishPlan'), ref('WishSchedule'), 'post')}
+    paths['/wishlist-summary'] = {'get': operation('Read transfer-funded wish balances and schedule progress', ref('WishlistSummary'))}
+    paths['/wishlist-summary']['get']['parameters'] = [{'name': 'as_of', 'in': 'query', 'schema': DAY}]
     paths['/transactions/bulk-edit/preview'] = {'get': operation('Preview all filtered transaction identifiers and revisions', ref('TransactionBulkPreview'))}
     paths['/transactions/bulk-edit'] = {'post': operation('Edit one field on previewed transactions atomically', ref('RuleRunResult'), ref('TransactionBulkInput'), 'post')}
     paths['/transactions']['get']['parameters'].append({'name': 'include_system', 'in': 'query', 'schema': {'type': 'boolean', 'default': False}, 'description': 'Include opening, valuation, and reconciliation journals.'})
-    for resource, fields in [('transactions', ['description', 'date', 'category', 'account', 'amount']), ('valuations', ['account_id', 'date', 'amount']), ('subscriptions', ['name', 'amount', 'frequency', 'start_date', 'end_date', 'type'])]:
+    for resource, fields in [('transactions', ['description', 'date', 'category', 'account', 'amount']), ('wishlists', ['name', 'end_date', 'amount', 'category']), ('valuations', ['account_id', 'date', 'amount']), ('subscriptions', ['name', 'amount', 'frequency', 'start_date', 'end_date', 'type'])]:
         paths['/' + resource]['get']['parameters'].extend([
             {'name': 'sort_by', 'in': 'query', 'schema': string(enum=fields), 'description': 'Sort all matching records before pagination. Account and category columns use their displayed names; amounts use signed native-currency values.'},
             {'name': 'sort_direction', 'in': 'query', 'schema': string(enum=['asc', 'desc'], default='asc')},

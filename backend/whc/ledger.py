@@ -19,7 +19,7 @@ from .recurrence import occurrences
 
 getcontext().prec = 100
 DefaultContext.prec = 100
-KINDS = {"account", "transaction", "category", "tag", "subscription", "rule", "budget", "rate", "valuation", "scenario", "currency"}
+KINDS = {"account", "transaction", "category", "tag", "subscription", "rule", "budget", "rate", "valuation", "scenario", "currency", "wish"}
 META_FIELDS = {"id", "revision", "last_modified", "deleted", "balance", "balance_usd", "signed_balance", "signed_balance_usd", "postings", "as_of", "valuation_date", "missing_rate"}
 SYSTEM_ACCOUNTS = {
     "opening": ("Opening balances", "equity", "Equity"),
@@ -246,6 +246,15 @@ def _validate_transaction(data, existing=None, preserve_snapshots=False, histori
     data["tag_ids"] = list(dict.fromkeys(tag_ids))
     for tag_id in data["tag_ids"]:
         get_record("tag", tag_id, historical)
+    wish = _reference(data, "wish_id", "wish", include_deleted=historical)
+    if data.get("wish_direction", "add") not in ("add", "remove"):
+        raise ApiError("Choose whether this transfer adds or removes wishlist savings.")
+    data["wish_direction"] = data.get("wish_direction", "add")
+    if wish:
+        if data["type"] != "Transfer":
+            raise ApiError("Only transfer transactions may link to a wish.")
+        if not historical and not preserve_snapshots and (wish.data.get("archived") or wish.data.get("fulfilled")) and (not existing or existing.data.get("wish_id") != wish.id):
+            raise ApiError("Reopen this wish before linking new transfers.", 409, "wish_closed")
     if data.get("budget_id"):
         budget = get_record("budget", data["budget_id"], historical)
         if data["type"] != "Expense":
@@ -304,6 +313,15 @@ def _validate(kind, data, existing, preserve_snapshots=False, historical=False):
             raise ApiError("Rate must be positive; the USD rate must equal 1")
         if not historical and any(r.id != (existing.id if existing else None) and r.data["currency"] == data["currency"] and r.data["date"] == data["date"] for r in list_records("rate")):
             raise ApiError("A rate already exists for this currency and date", 409)
+    elif kind == "wish":
+        from .wishlists import validate_schedule
+        required_text(data, "name", 160)
+        validate_schedule(data)
+        _reference(data, "category_id", "category", include_deleted=historical)
+        for field in ("archived", "fulfilled"):
+            if type(data.get(field, False)) is not bool:
+                raise ApiError(f"{field} must be true or false")
+            data[field] = data.get(field, False)
     elif kind == "budget":
         data["start_date"] = date_string(data.get("start_date"), "start_date")
         data["end_date"] = date_string(data["end_date"], "end_date") if data.get("end_date") else None
@@ -789,9 +807,9 @@ def void_record(kind, record_id, actor, expected_revision=None, origin="manual",
         raise ApiError("This account is referenced by a rule", 409)
     if kind == "currency" and _currency_referenced(record.data["code"]):
         raise ApiError("This currency is still in use", 409)
-    if kind in ("category", "tag", "subscription", "budget"):
-        field = {"category": "category_id", "tag": "tag_ids", "subscription": "subscription_id", "budget": "budget_id"}[kind]
-        if any(record.id == r.data.get(field) or (isinstance(r.data.get(field), list) and record.id in r.data[field]) for r in list_records("transaction") + list_records("budget") + list_records("subscription")):
+    if kind in ("category", "tag", "subscription", "budget", "wish"):
+        field = {"category": "category_id", "tag": "tag_ids", "subscription": "subscription_id", "budget": "budget_id", "wish": "wish_id"}[kind]
+        if any(record.id == r.data.get(field) or (isinstance(r.data.get(field), list) and record.id in r.data[field]) for r in list_records("transaction") + list_records("budget") + list_records("subscription") + list_records("wish")):
             raise ApiError("This record is still referenced; remove those links first", 409)
     before = record.to_dict()
     record.deleted = True
