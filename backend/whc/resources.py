@@ -132,7 +132,9 @@ def collection(resource):
 @bp.get("/<resource>/<record_id>")
 @login_required
 def detail(resource, record_id):
-    return jsonify(public_record(get_record(kind_for(resource), record_id)))
+    record = get_record(kind_for(resource), record_id)
+    as_of = date_string(request.args["as_of"], "as_of") if resource == "accounts" and "as_of" in request.args else None
+    return jsonify(public_record(record, as_of=as_of))
 
 
 @bp.post("/<resource>")

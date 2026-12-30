@@ -660,6 +660,95 @@ input[type="file"]::file-selector-button {
 .stat.accent .stat-hint {
   color: #b0c4a8;
 }
+.balance-equivalent {
+  font-size: 12px;
+  color: #dfebd8;
+}
+.balance-date {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.balance-date input {
+  padding: 2px 6px;
+  font-size: 12px;
+  color: var(--green);
+  cursor: pointer;
+}
+.occurrence-trigger {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  background: white;
+  border: 1px solid #dce1d7;
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.occurrence-calendar {
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--ink);
+  width: min(340px, 94vw);
+}
+.occurrence-calendar::backdrop {
+  background: #142c2259;
+}
+.occurrence-calendar > div {
+  padding: 16px;
+}
+.occurrence-calendar header,
+.occurrence-calendar footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.occurrence-calendar button {
+  display: grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  color: var(--green-dark);
+  padding: 8px;
+  border-radius: 7px;
+}
+.occurrence-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+  margin-top: 16px;
+}
+.occurrence-days span,
+.occurrence-calendar p {
+  font-size: 12px;
+  color: var(--green);
+}
+.occurrence-days .scheduled {
+  background: var(--green);
+  color: white;
+  font-weight: bold;
+}
+.occurrence-days [data-fulfilled="true"] {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+.occurrence-days [aria-pressed="true"] {
+  outline: 2px solid #b78838;
+  outline-offset: -2px;
+}
+.occurrence-calendar button:hover,
+.occurrence-calendar button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--sand);
+}
+.occurrence-calendar footer {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
 .small-stat {
   font-size: 19px;
   letter-spacing: -0.4px;

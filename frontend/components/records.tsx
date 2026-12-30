@@ -1078,8 +1078,38 @@ function CloseAccountDialog({
   );
 }
 
+function DatedBalance({ account }: { account: Entity }) {
+  const { version } = useApp();
+  const [date, setDate] = useState(account.as_of || today());
+  const { data, loading, error } = useLoad<Entity>(
+    `/accounts/${account.id}?${query({ as_of: date })}`,
+    account,
+    version,
+  );
+  return (
+    <Stat
+      label={
+        <label className="balance-date">
+          Balance on
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value || account.as_of || today())}
+          />
+        </label>
+      }
+      value={
+        <span aria-live="polite">
+          {loading ? "…" : error ? "—" : money(data.balance, account.currency)}
+        </span>
+      }
+      hint={error}
+    />
+  );
+}
+
 export function Accounts() {
-  const { accounts, version } = useApp();
+  const { accounts, version, meta } = useApp();
   const fields = useFields("accounts");
   const [editor, setEditor] = useState<Entity | null | undefined>();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -1180,16 +1210,17 @@ export function Accounts() {
                   : "Current balance"
               }
               value={money(selected.balance, selected.currency)}
+              hint={
+                <span className="balance-equivalent">
+                  {meta?.default_currency || "USD"} equivalent{" "}
+                  {selected.balance_usd == null
+                    ? "Rate needed"
+                    : money(selected.balance_usd, meta?.default_currency)}
+                </span>
+              }
               accent
             />
-            <Stat
-              label="USD equivalent"
-              value={
-                selected.balance_usd == null
-                  ? "Rate needed"
-                  : money(selected.balance_usd)
-              }
-            />
+            <DatedBalance key={selected.id} account={selected} />
             <Stat
               label="Last valuation"
               value={

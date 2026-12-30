@@ -486,7 +486,18 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ]
       },
       "patch": {
         "summary": "Edit account",

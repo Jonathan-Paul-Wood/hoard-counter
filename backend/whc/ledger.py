@@ -87,7 +87,7 @@ def account_balance(account_id, through=None):
     return total
 
 
-def public_record(record):
+def public_record(record, *, as_of=None):
     result = record.to_dict()
     if record.kind == "category":
         result.setdefault("description", "")
@@ -97,7 +97,7 @@ def public_record(record):
         if state:
             result.update({key: state[key] for key in ('enabled', 'closed', 'contributing', 'status', 'remaining')})
     if record.kind == "account":
-        as_of = datetime.now(ZoneInfo(current_app.config.get("HOUSEHOLD_TIMEZONE", "America/New_York"))).date().isoformat()
+        as_of = as_of or datetime.now(ZoneInfo(current_app.config.get("HOUSEHOLD_TIMEZONE", "America/New_York"))).date().isoformat()
         balance = account_balance(record.id, through=as_of)
         sign = -1 if record.data.get("account_class") == "liability" else 1
         valuation_date = max((valuation.data["date"] for valuation in list_records("valuation")

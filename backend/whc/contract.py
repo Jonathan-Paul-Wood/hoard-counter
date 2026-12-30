@@ -300,6 +300,7 @@ def specification():
     paths['/audit']['get']['responses']['200']['content']['application/json']['schema'] = {'anyOf': [listing('AuditEvent', paginated=True), {'type': 'array', 'items': ref('AuditEvent')}]}
     paths['/reports/csv']['get']['parameters'].append(query('section', string(enum=['transactions', 'summary', 'cash-flow', 'budgets', 'balances', 'net-worth', 'audit'], default='transactions')))
     paths['/budget-summary']['get']['parameters'] = [query('as_of', DAY), query('month', string(pattern=r'^\d{4}-\d{2}$'))]
+    paths['/accounts/{id}']['get']['parameters'] = [query('as_of', DAY)]
     paths['/forecast']['get']['parameters'] = [query('horizon', string(enum=['month', 'quarter', 'year'], default='month'))]
     paths['/performance']['get']['parameters'] = [query('account_id', ID, required=True)]
     paths['/exports']['get']['parameters'] = [query('format', string(enum=['archive', 'accounts', 'transactions'], default='archive')), query('template', {'type': 'boolean', 'default': False})]

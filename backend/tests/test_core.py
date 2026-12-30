@@ -715,6 +715,14 @@ def test_public_account_excludes_future_postings_and_valuations(app, monkeypatch
     assert row["balance_usd"] == dashboard_row["balance_usd"]
     assert row["as_of"] == "2026-09-16"
     assert row["valuation_date"] == "2026-09-15"
+    db.session.commit()
+    client = app.test_client()
+    client.post('/api/v1/auth/setup', json={'username': 'owner', 'password': 'correct-horse-battery'})
+    url = f"/api/v1/accounts/{checking.id}"
+    assert Decimal(client.get(url + "?as_of=2026-09-15").json["balance"]) == Decimal("95")
+    assert Decimal(client.get(url + "?as_of=2026-09-17").json["balance"]) == Decimal("999")
+    assert Decimal(client.get(url).json["balance"]) == Decimal("85")
+    assert client.get(url + "?as_of=2026-09-31").status_code == 400
 
 
 def test_public_account_fx_uses_household_calendar_date(app, monkeypatch):

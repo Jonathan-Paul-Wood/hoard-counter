@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { OccurrenceDate } from "./occurrence-date";
 import {
   Plus,
   Trash2,
@@ -777,10 +778,11 @@ export function TransactionEditor({
             </Field>
             {values.subscription_id && (
               <Field label="Subscription occurrence date">
-                <input
-                  type="date"
+                <OccurrenceDate
+                  subscriptionId={values.subscription_id}
+                  paymentDate={values.date}
                   value={values.subscription_date || ""}
-                  onChange={(e) => put("subscription_date", e.target.value)}
+                  onChange={(date) => put("subscription_date", date)}
                 />
               </Field>
             )}

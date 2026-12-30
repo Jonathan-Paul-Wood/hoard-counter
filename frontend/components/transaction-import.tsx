@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileUp, Trash2, Undo2, X } from "lucide-react";
+import { OccurrenceDate } from "./occurrence-date";
 import { api, ApiError, Entity, errorMessage } from "@/lib/api";
 import {
   orderReviewRows,
@@ -540,6 +541,7 @@ export function TransactionImport({
   }, [focusedError, filters, order, direction]);
   const visibleIds = new Set(visibleRows.map((row) => row.id));
   const selected = visibleRows.filter((row) => row.selected);
+  const selectedSubscription = selected[0]?.transaction.subscription_id;
   const selectedDuplicates = selected.filter(
     (row) => row.duplicate_ids?.length,
   );
@@ -1063,6 +1065,19 @@ export function TransactionImport({
                           </option>
                         ))}
                       </select>
+                    ) : bulkField === "subscription_date" &&
+                      selectedSubscription &&
+                      selected.every(
+                        (row) =>
+                          row.transaction.subscription_id ===
+                          selectedSubscription,
+                      ) ? (
+                      <OccurrenceDate
+                        subscriptionId={selectedSubscription}
+                        paymentDate={selected[0].transaction.date}
+                        value={bulkValue}
+                        onChange={setBulkValue}
+                      />
                     ) : (
                       <input
                         type={
@@ -1418,12 +1433,19 @@ export function TransactionImport({
                                 </select>
                               </label>
                             )}
-                            {t.subscription_id &&
-                              input(
-                                "subscription_date",
-                                "Subscription occurrence",
-                                "date",
-                              )}
+                            {t.subscription_id && (
+                              <Field label="Subscription occurrence">
+                                <OccurrenceDate
+                                  label={`Subscription occurrence row ${index + 1}`}
+                                  subscriptionId={t.subscription_id}
+                                  paymentDate={t.date}
+                                  value={t.subscription_date || ""}
+                                  onChange={(date) =>
+                                    change(row.id, "subscription_date", date)
+                                  }
+                                />
+                              </Field>
+                            )}
                           </td>
                           <td>
                             <Button

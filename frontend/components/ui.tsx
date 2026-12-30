@@ -277,7 +277,7 @@ export function Stat({
   accent = false,
   icon,
 }: {
-  label: string;
+  label: ReactNode;
   value: ReactNode;
   hint?: ReactNode;
   accent?: boolean;

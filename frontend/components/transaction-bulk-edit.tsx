@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { OccurrenceDate } from "./occurrence-date";
 import { api, Entity, errorMessage, query } from "@/lib/api";
 import type {
   StatementTransaction,
@@ -191,6 +192,14 @@ export function TransactionBulkEdit({
                     </option>
                   ))}
                 </select>
+              ) : field === "subscription_date" &&
+                previewFilters.subscription_id &&
+                !previewFilters.subscription_id.includes(",") ? (
+                <OccurrenceDate
+                  subscriptionId={previewFilters.subscription_id}
+                  value={value}
+                  onChange={setValue}
+                />
               ) : (
                 <input
                   type={
