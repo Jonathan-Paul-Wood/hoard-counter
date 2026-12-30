@@ -902,7 +902,7 @@ export function Transactions({
             onChange={(e) => change("type", e.target.value)}
           >
             <option value="">All types</option>
-            {["Income", "Expense", "Transfer"].map((t) => (
+            {["Income", "Expense", "Transfer", "Refund"].map((t) => (
               <option key={t}>{t}</option>
             ))}
           </select>

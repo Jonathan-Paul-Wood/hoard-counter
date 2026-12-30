@@ -10,6 +10,8 @@ import {
   approvalRowFailures,
   bulkEditReviewRows,
   editReviewTransaction,
+  orientExpense,
+  validRefundAccount,
   type ReviewOrder,
 } from "@/lib/import-review";
 import { bulkFields } from "@/lib/transaction-bulk-fields";
@@ -180,7 +182,12 @@ export function TransactionImport({
         row.id === id
           ? {
               ...row,
-              transaction: editReviewTransaction(row.transaction, field, value),
+              transaction: editReviewTransaction(
+                row.transaction,
+                field,
+                value,
+                accounts,
+              ),
               errors: [],
             }
           : row,
@@ -192,6 +199,11 @@ export function TransactionImport({
     const sequence = ++loadSequence.current;
     const result = await api<PendingReview>("/transactions/import/review");
     if (sequence !== loadSequence.current || (saving.current && !reset)) return;
+    // Older saved drafts may have the refund flag but still point out of the account.
+    for (const row of result.rows) {
+      if (row.transaction.type === "Expense" && row.transaction.is_refund)
+        row.transaction = orientExpense(row.transaction, accounts);
+    }
     setJobs(result.jobs);
     lastSummary.current = {
       pending_count: result.pending_count,
@@ -542,6 +554,7 @@ export function TransactionImport({
   const visibleIds = new Set(visibleRows.map((row) => row.id));
   const selected = visibleRows.filter((row) => row.selected);
   const selectedSubscription = selected[0]?.transaction.subscription_id;
+  const includesRefund = selected.some((row) => row.transaction.is_refund);
   const selectedDuplicates = selected.filter(
     (row) => row.duplicate_ids?.length,
   );
@@ -553,10 +566,15 @@ export function TransactionImport({
         }))
       : bulkField === "source_account_id" ||
           bulkField === "destination_account_id"
-        ? accounts.map((a: Entity) => ({
-            value: a.id,
-            label: `${a.name} (${a.currency})${a.closed_on ? " — archived" : ""}`,
-          }))
+        ? accounts
+            .filter(
+              (a: Entity & { account_class: string }) =>
+                !includesRefund || validRefundAccount(a, bulkField),
+            )
+            .map((a: Entity) => ({
+              value: a.id,
+              label: `${a.name} (${a.currency})${a.closed_on ? " — archived" : ""}`,
+            }))
         : bulkField === "currency" || bulkField === "destination_currency"
           ? currencies.map((value) => ({ value, label: value }))
           : bulkField === "category_id"
@@ -599,6 +617,7 @@ export function TransactionImport({
         new Set(selected.map((row) => row.id)),
         bulkField,
         value,
+        accounts,
       ),
     );
     setAcknowledged(false);
@@ -1214,12 +1233,17 @@ export function TransactionImport({
                             }
                           >
                             <option value="">Choose account…</option>
-                            {accounts.map((a: Entity) => (
-                              <option key={a.id} value={a.id}>
-                                {a.name} ({a.currency})
-                                {a.closed_on ? " — archived" : ""}
-                              </option>
-                            ))}
+                            {accounts
+                              .filter(
+                                (a: Entity & { account_class: string }) =>
+                                  !t.is_refund || validRefundAccount(a, field),
+                              )
+                              .map((a: Entity) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.name} ({a.currency})
+                                  {a.closed_on ? " — archived" : ""}
+                                </option>
+                              ))}
                           </select>
                         </label>
                       );

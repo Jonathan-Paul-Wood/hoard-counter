@@ -87,7 +87,9 @@ def filtered_records(kind, args):
         else:
             records = [record for record in records if query in " ".join(str(record.data.get(k) or "") for k in fields).casefold()]
     for field in ("category_id", "subscription_id", "budget_id", "wish_id", "type", "account_class", "currency", "month"):
-        if args.get(field):
+        if kind == "transaction" and field == "type" and args.get(field) == "Refund":
+            records = [r for r in records if r.data.get("is_refund") is True]
+        elif args.get(field):
             records = [r for r in records if (r.data.get(field) in args[field].split(",") if field in ("category_id", "subscription_id") else r.data.get(field) == args[field])]
     if args.get("tag_id"):
         records = [r for r in records if set(args["tag_id"].split(",")).intersection(r.data.get("tag_ids", []))]

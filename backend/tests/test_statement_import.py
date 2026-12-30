@@ -1,6 +1,7 @@
 import io
 import json
 import zipfile
+from decimal import Decimal
 from uuid import uuid4
 from urllib.error import HTTPError, URLError
 
@@ -223,6 +224,24 @@ def test_account_matching_unknowns_refunds_and_validation(configured, monkeypatc
     assert result['rows'][2]['errors']
     assert approve(client, headers, result).status_code == 400
     assert importer.match_account('****1234', {'a': {'account_number': '11111234'}, 'b': {'account_number': '22221234'}}) is None
+
+
+def test_review_refund_credits_account_and_filters_by_flag(configured, monkeypatch):
+    _, client, headers, _, _, (account, _, _) = configured
+    stub(monkeypatch, [extracted(account), extracted(account, date='2025-02-02', amount='2.25')])
+    result = preview(client, headers).json
+    refund = result['rows'][0]['transaction']
+    refund['is_refund'] = True
+    assert approve(client, headers, result).status_code == 400
+    refund.update(source_account_id=system_id('expense'), destination_account_id=account)
+    assert approve(client, headers, result).status_code == 200
+    assert Decimal(client.get('/api/v1/accounts/' + account).json['balance']) == Decimal('10.25')
+    transactions = '/api/v1/transactions'
+    filtered = client.get(transactions + '?type=Refund&account_id=' + account).json
+    assert filtered['total'] == 1
+    assert filtered['items'][0]['is_refund'] is True
+    assert client.get(transactions + '?type=Expense').json['total'] == 2
+    assert client.get(transactions + '/bulk-edit/preview?type=Refund').json['total'] == 1
 
 
 def test_failed_commit_rolls_back_all_rows(configured, monkeypatch):

@@ -1,12 +1,55 @@
 import type { StatementRow, StatementTransaction } from "./generated";
 import { compareAmounts } from "./table-sort.ts";
 
+type ReviewAccount = { id: string; account_class: string; system?: string };
+
+export function validRefundAccount(
+  account: ReviewAccount,
+  field: keyof StatementTransaction,
+) {
+  return field === "source_account_id"
+    ? account.account_class === "expense"
+    : ["asset", "liability"].includes(account.account_class);
+}
+
+export function orientExpense(
+  tx: StatementTransaction,
+  accounts: ReviewAccount[],
+) {
+  const sides = [tx.source_account_id, tx.destination_account_id].map((id) =>
+    accounts.find((account) => account.id === id),
+  );
+  const expense =
+    sides.find((a) => a?.account_class === "expense") ??
+    accounts.find((a) => a.system === "expense");
+  const financial = sides.find(
+    (a) => a && ["asset", "liability"].includes(a.account_class),
+  );
+  const source = tx.is_refund ? expense : financial;
+  const destination = tx.is_refund ? financial : expense;
+  if (
+    source?.id === tx.source_account_id &&
+    destination?.id === tx.destination_account_id
+  )
+    return tx;
+  // Conversion fields belong to the old destination. Let the ledger recalculate them.
+  const { destination_amount, destination_currency, ...rest } = tx;
+  return {
+    ...rest,
+    source_account_id: source?.id || "",
+    destination_account_id: destination?.id || "",
+  };
+}
+
 export function editReviewTransaction(
   transaction: StatementTransaction,
   field: keyof StatementTransaction,
   value: unknown,
+  accounts: ReviewAccount[],
 ): StatementTransaction {
-  return {
+  if (field === "is_refund" && transaction.type !== "Expense")
+    return transaction;
+  const next = {
     ...transaction,
     [field]: value,
     ...(field === "type" && value !== "Expense"
@@ -14,6 +57,20 @@ export function editReviewTransaction(
       : {}),
     ...(field === "subscription_id" ? { subscription_date: null } : {}),
   };
+  if (field === "is_refund") {
+    if (next.is_refund) next.investment_fee = false;
+    return orientExpense(next, accounts);
+  }
+  if (
+    next.is_refund &&
+    (field === "source_account_id" || field === "destination_account_id")
+  ) {
+    const account = accounts.find((a) => a.id === value);
+    if (account && !validRefundAccount(account, field)) return transaction;
+    delete next.destination_amount;
+    delete next.destination_currency;
+  }
+  return next;
 }
 
 export function bulkEditReviewRows(
@@ -21,16 +78,20 @@ export function bulkEditReviewRows(
   selectedIds: Set<string>,
   field: keyof StatementTransaction,
   value: unknown,
+  accounts: ReviewAccount[],
 ) {
-  return rows.map((row) =>
-    selectedIds.has(row.id)
-      ? {
-          ...row,
-          transaction: editReviewTransaction(row.transaction, field, value),
-          errors: [],
-        }
-      : row,
-  );
+  return rows.map((row) => {
+    if (!selectedIds.has(row.id)) return row;
+    const transaction = editReviewTransaction(
+      row.transaction,
+      field,
+      value,
+      accounts,
+    );
+    return transaction === row.transaction
+      ? row
+      : { ...row, transaction, errors: [] };
+  });
 }
 
 export type ReviewOrder = "date" | "account" | "upload-file" | "amount";

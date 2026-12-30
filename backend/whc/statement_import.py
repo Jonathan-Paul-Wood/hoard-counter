@@ -329,6 +329,8 @@ def row_errors(transaction):
             return ['Choose a currency.']
         clean = deepcopy(transaction)
         _validate_transaction(clean)
+        if clean.get('is_refund') and get_record('account', clean['source_account_id']).data['account_class'] != 'expense':
+            return ['A purchase refund must go from an expense account to an asset or liability account.']
         _validate_archived_transaction(clean, None)
         if clean.get('subscription_id'):
             if not clean.get('subscription_date'):
