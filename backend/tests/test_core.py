@@ -5,7 +5,7 @@ import pytest
 from whc import create_app
 from whc.models import db, Posting, AuditEvent
 from whc.ledger import (save_record, get_record, list_records, account_balance,
-                        system_id, public_record, void_record)
+                        system_id, public_record, void_record, balance_history)
 from whc.recurrence import occurrences
 from whc.validation import ApiError, INVESTMENT_TYPES
 
@@ -416,7 +416,10 @@ def test_double_entry_income_expense_transfer_liability(app):
     transaction(system_id("income"), checking.id, "100", typ="Income")
     transaction(checking.id, system_id("expense"), "20", typ="Expense")
     transaction(checking.id, savings.id, "30")
-    transaction(checking.id, debt.id, "10")
+    repayment = transaction(checking.id, debt.id, "10")
+    history = balance_history(debt, transaction_ids={repayment.id})
+    assert Decimal(history["start_balance"]) == 50
+    assert Decimal(history["events"][0]["change"]) == -10
     assert account_balance(checking.id) == Decimal("140")
     assert account_balance(savings.id) == Decimal("30")
     assert account_balance(debt.id) == Decimal("-40")
@@ -715,14 +718,35 @@ def test_public_account_excludes_future_postings_and_valuations(app, monkeypatch
     assert row["balance_usd"] == dashboard_row["balance_usd"]
     assert row["as_of"] == "2026-09-16"
     assert row["valuation_date"] == "2026-09-15"
-    db.session.commit()
+
+
+def test_balance_history_includes_hidden_activity_and_replays_edits(app):
     client = app.test_client()
     client.post('/api/v1/auth/setup', json={'username': 'owner', 'password': 'correct-horse-battery'})
-    url = f"/api/v1/accounts/{checking.id}"
-    assert Decimal(client.get(url + "?as_of=2026-09-15").json["balance"]) == Decimal("95")
-    assert Decimal(client.get(url + "?as_of=2026-09-17").json["balance"]) == Decimal("999")
-    assert Decimal(client.get(url).json["balance"]) == Decimal("85")
-    assert client.get(url + "?as_of=2026-09-31").status_code == 400
+    checking = account()
+    other = account("Savings")
+    transaction(checking.id, other.id, "5", "2025-01-02")
+    first = transaction(checking.id, other.id, "10", "2025-01-03")
+    transaction(other.id, checking.id, "3", "2025-01-04")
+    second = transaction(checking.id, other.id, "1", "2025-01-04")
+    save_record("valuation", {"account_id": checking.id, "date": "2025-01-04", "amount": "90"}, None)
+    last = transaction(other.id, checking.id, "2", "2025-01-05")
+    db.session.commit()
+    url = f"/api/v1/accounts/{checking.id}/balance-history"
+    chart = client.get(url + "?start=2025-01-03&end=2025-01-04").json
+    assert Decimal(chart["start_balance"]) == 95
+    assert [Decimal(e["change"]) for e in chart["events"]] == [-10, 3, -1, 3]
+    page = url + f"?transaction_ids={last.id},{second.id},{first.id}"
+    result = client.get(page).json
+    assert Decimal(result["start_balance"]) == 95
+    assert [e["id"] for e in result["events"]] == [first.id, second.id, last.id]
+    assert [Decimal(e["change"]) for e in result["events"]] == [-10, 2, 5]
+    save_record("transaction", {"amount": "12", "destination_amount": "12"}, None, first.id, first.revision)
+    db.session.commit()
+    edited = client.get(page).json
+    assert [Decimal(e["change"]) for e in edited["events"]] == [-12, 2, 7]
+    assert client.get(url + "?start=2025-01-05&end=2025-01-01").status_code == 400
+    assert client.get(url + "?transaction_ids=missing").status_code == 409
 
 
 def test_public_account_fx_uses_household_calendar_date(app, monkeypatch):

@@ -3,11 +3,31 @@ import assert from "node:assert/strict";
 import {
   money,
   decimalSum,
+  runningBalances,
   decimalSubtract,
   percentageToRate,
   setCurrencyPrecisions,
   query,
 } from "../lib/api.ts";
+
+test("page balances use exact chronological changes and cascade after edits", () => {
+  const page = {
+    currency: "USD",
+    start_balance: "9007199254740993.01",
+    events: [
+      { id: "first", date: "2026-06-30", change: "-0.02" },
+      { id: "second", date: "2026-06-30", change: "0.03" },
+    ],
+  };
+  const rows = runningBalances(page);
+  assert.deepEqual(
+    rows.map((row) => row.balance),
+    ["9007199254740992.99", "9007199254740993.02"],
+  );
+  page.events[0].change = "-1.02";
+  assert.equal(runningBalances(page)[1].formatted, "$9,007,199,254,740,992.02");
+  assert.equal(rows[1].balance, "9007199254740993.02");
+});
 
 test("money preserves values larger than the safe floating point integer", () => {
   assert.equal(money("9007199254740993.01"), "$9,007,199,254,740,993.01");

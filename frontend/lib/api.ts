@@ -1,4 +1,4 @@
-import type { EntityMeta, TableSummary } from "./generated";
+import type { BalanceHistory, EntityMeta, TableSummary } from "./generated";
 export type Entity = EntityMeta & { [key: string]: any };
 export type ListResult<T = Entity> = {
   items: T[];
@@ -136,6 +136,13 @@ export function decimalSum(values: unknown[]): string {
     .toString()
     .padStart(precision + 1, "0");
   return `${sum < 0n ? "-" : ""}${precision ? absolute.slice(0, -precision) + "." + absolute.slice(-precision) : absolute}`;
+}
+export function runningBalances(history: BalanceHistory) {
+  let balance = history.start_balance;
+  return history.events.map(({ id, date, change }) => {
+    balance = decimalSum([balance, change]);
+    return { id, date, balance, formatted: money(balance, history.currency) };
+  });
 }
 export function decimalSubtract(left: unknown, right: unknown): string {
   const negative = String(right ?? "0");

@@ -8,6 +8,7 @@ import {
   toggleSort,
 } from "@/lib/table-sort";
 import { useImportSummary } from "./import-summary";
+import { BalanceChart, useBalanceHistory } from "./balance-chart";
 import { hasActiveImportJobs } from "@/lib/import-polling";
 import { HoardEggIcon } from "./hoard-art";
 import {
@@ -550,12 +551,14 @@ function SortHeader({
 
 export function TransactionTable({
   items,
+  balances,
   onEdit,
   onDelete,
   sort: externalSort,
   onSort,
 }: {
   items: Entity[];
+  balances?: Map<string, string>;
   onEdit: (r: Entity) => void;
   onDelete?: (r: Entity) => void;
   sort?: TableSort | null;
@@ -704,6 +707,11 @@ export function TransactionTable({
                 {t.currency && t.currency !== "USD" && (
                   <div className="cell-sub">{money(t.usd_amount)}</div>
                 )}
+                {balances?.has(t.id) && (
+                  <div className="cell-sub running-balance">
+                    Balance {balances.get(t.id)}
+                  </div>
+                )}
               </td>
               <td className="row-actions">
                 <button
@@ -763,12 +771,18 @@ export function Transactions({
     end: "",
   });
   const [advanced, setAdvanced] = useState(false);
+  const [showBalances, setShowBalances] = useState(false);
   const [editor, setEditor] = useState<Entity | null | undefined>();
   const [removed, setRemoved] = useState<Entity | null>(null);
   const { data, loading, error } = useLoad<ListResult>(
     `/transactions?${query({ ...filters, page, page_size: 25, sort_by: sort?.key, sort_direction: sort?.direction })}`,
     { items: [], total: 0, page: 1, page_size: 25 },
     version,
+  );
+  const history = useBalanceHistory(
+    showBalances && accountId && !loading && !error && data.items.length
+      ? `/accounts/${accountId}/balance-history?${query({ transaction_ids: data.items.map((t) => t.id).join(",") })}`
+      : null,
   );
   const change = (key: string, value: string) => {
     setFilters({ ...filters, [key]: value });
@@ -842,10 +856,19 @@ export function Transactions({
         title={embedded ? "Account activity" : undefined}
         action={
           embedded ? (
-            <Button variant="secondary" onClick={() => setEditor(null)}>
-              <Plus size={15} />
-              Add transaction
-            </Button>
+            <div className="account-activity-actions">
+              <Button
+                variant="secondary"
+                aria-pressed={showBalances}
+                onClick={() => setShowBalances(!showBalances)}
+              >
+                {showBalances ? "Hide" : "Show"} running balance
+              </Button>
+              <Button variant="secondary" onClick={() => setEditor(null)}>
+                <Plus size={15} />
+                Add transaction
+              </Button>
+            </div>
           ) : undefined
         }
       >
@@ -955,12 +978,17 @@ export function Transactions({
           </div>
         )}
         <ErrorBox error={error} />
+        <ErrorBox error={history.error} />
         <TableTotal summary={data.summary} loading={loading} error={error} />
         {loading ? (
           <Loading />
         ) : data.items.length ? (
           <TransactionTable
             items={data.items}
+            balances={
+              history.points &&
+              new Map(history.points.map((p) => [p.id, p.formatted]))
+            }
             sort={sort || { key: "date", direction: "desc" }}
             onSort={(key) => {
               setSort(
@@ -1078,36 +1106,6 @@ function CloseAccountDialog({
   );
 }
 
-function DatedBalance({ account }: { account: Entity }) {
-  const { version } = useApp();
-  const [date, setDate] = useState(account.as_of || today());
-  const { data, loading, error } = useLoad<Entity>(
-    `/accounts/${account.id}?${query({ as_of: date })}`,
-    account,
-    version,
-  );
-  return (
-    <Stat
-      label={
-        <label className="balance-date">
-          Balance on
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value || account.as_of || today())}
-          />
-        </label>
-      }
-      value={
-        <span aria-live="polite">
-          {loading ? "…" : error ? "—" : money(data.balance, account.currency)}
-        </span>
-      }
-      hint={error}
-    />
-  );
-}
-
 export function Accounts() {
   const { accounts, version, meta } = useApp();
   const fields = useFields("accounts");
@@ -1220,7 +1218,7 @@ export function Accounts() {
               }
               accent
             />
-            <DatedBalance key={selected.id} account={selected} />
+            <BalanceChart key={selected.id} account={selected} />
             <Stat
               label="Last valuation"
               value={
@@ -1598,7 +1596,12 @@ export function ResourceTable({
         )}
         <ErrorBox error={error} />
         {resource === "subscriptions" && (
-          <TableTotal summary={data.summary} loading={loading} error={error} monthly />
+          <TableTotal
+            summary={data.summary}
+            loading={loading}
+            error={error}
+            monthly
+          />
         )}
         {loading ? (
           <Loading />

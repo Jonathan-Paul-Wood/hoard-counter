@@ -27,7 +27,7 @@ import type { TableSummary } from "@/lib/generated";
 
 export const AppContext = createContext<any>(null);
 export const useApp = () => useContext(AppContext);
-export function useLoad<T = any>(path: string, initial: T, refresh = 0) {
+export function useLoad<T = any>(path: string | null, initial: T, refresh = 0) {
   const [data, setData] = useState<T>(initial);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -36,6 +36,10 @@ export function useLoad<T = any>(path: string, initial: T, refresh = 0) {
     refresh: number;
   } | null>(null);
   useEffect(() => {
+    if (!path) {
+      setCompleted(null);
+      return;
+    }
     let active = true;
     setLoading(true);
     setError("");
@@ -277,7 +281,7 @@ export function Stat({
   accent = false,
   icon,
 }: {
-  label: ReactNode;
+  label: string;
   value: ReactNode;
   hint?: ReactNode;
   accent?: boolean;

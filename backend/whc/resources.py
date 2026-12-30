@@ -5,7 +5,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from .auth import login_required, admin_required
 from .models import db, Posting
 from .ledger import (get_record, list_records, public_record, save_record, void_record,
-                     apply_transaction_rules, reconcile_account, _link_subscription)
+                     apply_transaction_rules, reconcile_account, _link_subscription, balance_history)
 from .recurrence import occurrences
 from .validation import ApiError, ACCOUNT_TYPES, INVESTMENT_TYPES, TRANSACTION_TYPES, currency_definitions, date_string
 
@@ -132,9 +132,23 @@ def collection(resource):
 @bp.get("/<resource>/<record_id>")
 @login_required
 def detail(resource, record_id):
-    record = get_record(kind_for(resource), record_id)
-    as_of = date_string(request.args["as_of"], "as_of") if resource == "accounts" and "as_of" in request.args else None
-    return jsonify(public_record(record, as_of=as_of))
+    return jsonify(public_record(get_record(kind_for(resource), record_id)))
+
+
+@bp.get("/accounts/<account_id>/balance-history")
+@login_required
+def account_history(account_id):
+    account = get_record("account", account_id)
+    if "transaction_ids" in request.args:
+        ids = set(request.args["transaction_ids"].split(","))
+        if "" in ids or len(ids) > 500 or "start" in request.args or "end" in request.args:
+            raise ApiError("Provide up to 500 transaction IDs without a date range")
+        return jsonify(balance_history(account, transaction_ids=ids))
+    start = date_string(request.args.get("start"), "start")
+    end = date_string(request.args.get("end"), "end")
+    if start > end:
+        raise ApiError("Start date must be on or before end date")
+    return jsonify(balance_history(account, start=start, end=end))
 
 
 @bp.post("/<resource>")

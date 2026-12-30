@@ -664,17 +664,86 @@ input[type="file"]::file-selector-button {
   font-size: 12px;
   color: #dfebd8;
 }
-.balance-date {
+.account-activity-actions {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  justify-content: flex-end;
+  gap: 8px;
 }
-.balance-date input {
-  padding: 2px 6px;
+.running-balance {
+  color: var(--green-dark);
+  font-variant-numeric: tabular-nums;
+}
+.stats.three .stat.balance-chart {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 14px 16px;
+  gap: 10px;
+}
+.balance-range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.balance-range label,
+.balance-chart small {
+  color: var(--green);
+  font-size: 11px;
+  min-width: 0;
+}
+.balance-range input {
+  display: block;
+  margin-top: 3px;
+  width: 100%;
+  padding: 3px 4px;
   font-size: 12px;
   color: var(--green);
   cursor: pointer;
+}
+.balance-plot {
+  position: relative;
+  height: 66px;
+  cursor: crosshair;
+}
+.balance-plot small,
+.balance-tooltip {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+}
+.balance-plot small {
+  left: 4px;
+}
+.balance-tooltip {
+  background: var(--green-dark);
+  color: white;
+  font-size: 11px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1001px) {
+  .stats.three:has(.balance-chart) {
+    grid-template-columns: 1fr minmax(286px, 1.25fr) 0.9fr;
+  }
+}
+@media (min-width: 721px) and (max-width: 1000px) {
+  .stats.three:has(.balance-chart) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .balance-chart {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@media (max-width: 580px) {
+  .panel-head:has(.account-activity-actions) {
+    flex-wrap: wrap;
+  }
+  .account-activity-actions {
+    justify-content: flex-start;
+  }
 }
 .occurrence-trigger {
   display: flex;

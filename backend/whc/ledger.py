@@ -87,7 +87,41 @@ def account_balance(account_id, through=None):
     return total
 
 
-def public_record(record, *, as_of=None):
+def balance_history(account, *, start=None, end=None, transaction_ids=None):
+    """Fold omitted postings into the next visible change, in ledger order."""
+    day = Record.data["date"].as_string()
+    system = Record.data["system"].as_string()
+    phase = db.case((system == "opening", 0), (system == "valuation", 2), else_=1)
+    statement = select(Record.id, day, Posting.native_amount).join(
+        Posting, Posting.transaction_id == Record.id
+    ).where(Posting.account_id == account.id, Record.deleted.is_(False))
+    if end:
+        statement = statement.where(day <= end)
+    statement = statement.order_by(day, phase, Record.last_modified, Record.id)
+    sign = -1 if account.data["account_class"] == "liability" else 1
+    opening = change = Decimal(0)
+    events = []
+    for transaction_id, when, amount in db.session.execute(statement):
+        delta = sign * decimal(amount)
+        if transaction_ids is not None:
+            visible = transaction_id in transaction_ids
+        else:
+            visible = when >= start
+        if not events and not visible:
+            opening += delta
+            continue
+        change += delta
+        if visible:
+            events.append(dict(id=transaction_id, date=when, change=money(change)))
+            change = Decimal(0)
+            if transaction_ids is not None and len(events) == len(transaction_ids):
+                break
+    if transaction_ids is not None and len(events) != len(transaction_ids):
+        raise ApiError("Account activity changed. Refresh the transaction list.", 409)
+    return dict(start_balance=money(opening), currency=account.data["currency"], events=events)
+
+
+def public_record(record):
     result = record.to_dict()
     if record.kind == "category":
         result.setdefault("description", "")
@@ -97,7 +131,7 @@ def public_record(record, *, as_of=None):
         if state:
             result.update({key: state[key] for key in ('enabled', 'closed', 'contributing', 'status', 'remaining')})
     if record.kind == "account":
-        as_of = as_of or datetime.now(ZoneInfo(current_app.config.get("HOUSEHOLD_TIMEZONE", "America/New_York"))).date().isoformat()
+        as_of = datetime.now(ZoneInfo(current_app.config.get("HOUSEHOLD_TIMEZONE", "America/New_York"))).date().isoformat()
         balance = account_balance(record.id, through=as_of)
         sign = -1 if record.data.get("account_class") == "liability" else 1
         valuation_date = max((valuation.data["date"] for valuation in list_records("valuation")

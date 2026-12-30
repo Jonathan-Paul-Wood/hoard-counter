@@ -160,3 +160,7 @@ export type ValuationInput = { account_id: string; date: string; amount: string;
 export type ScenarioInput = { name: string; date?: string; assumptions?: Array<ProjectionAssumption>; flows?: Array<PlannedFlow> };
 
 export type CurrencyInput = { code: string; name: string; precision: number };
+
+export type BalanceEvent = { id: string; date: string; change: string };
+
+export type BalanceHistory = { start_balance: string; currency: string; events: Array<BalanceEvent> };
