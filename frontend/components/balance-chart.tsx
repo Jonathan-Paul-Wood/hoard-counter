@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "./occurrence-date";
 import { useMemo, useState } from "react";
 import {
   runningBalances,
@@ -49,18 +50,16 @@ export function BalanceChart({ account }: { account: Entity }) {
       <div className="balance-range">
         <label>
           Balance from
-          <input
-            type="date"
+          <DateInput
             value={start}
-            onChange={(e) => setStart(e.target.value)}
+            onChange={(nextDate) => setStart(nextDate)}
           />
         </label>
         <label>
           through
-          <input
-            type="date"
+          <DateInput
             value={end}
-            onChange={(e) => setEnd(e.target.value)}
+            onChange={(nextDate) => setEnd(nextDate)}
           />
         </label>
       </div>

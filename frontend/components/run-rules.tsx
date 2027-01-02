@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "./occurrence-date";
 import { useEffect, useState } from "react";
 import { api, Entity, errorMessage, ListResult } from "@/lib/api";
 import { Button, ErrorBox, Field, Modal, useApp } from "./ui";
@@ -94,19 +95,17 @@ export function RunRules({ onClose }: { onClose: () => void }) {
           <legend>Transaction scope</legend>
           <div className="form-grid">
             <Field label="From date">
-              <input
-                type="date"
+              <DateInput
                 value={start}
                 max={end || undefined}
-                onChange={(e) => setStart(e.target.value)}
+                onChange={(nextDate) => setStart(nextDate)}
               />
             </Field>
             <Field label="Through date">
-              <input
-                type="date"
+              <DateInput
                 value={end}
                 min={start || undefined}
-                onChange={(e) => setEnd(e.target.value)}
+                onChange={(nextDate) => setEnd(nextDate)}
               />
             </Field>
           </div>

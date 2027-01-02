@@ -196,6 +196,7 @@ export function Panel({
   );
 }
 export function Modal({
+  onPaste,
   title,
   subtitle,
   children,
@@ -208,6 +209,7 @@ export function Modal({
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  onPaste?: React.ClipboardEventHandler<HTMLDivElement>;
   className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -251,6 +253,7 @@ export function Modal({
     >
       <div
         ref={panel}
+        onPaste={onPaste}
         className={`modal ${wide ? "wide" : ""} ${className}`}
         role="dialog"
         aria-modal="true"

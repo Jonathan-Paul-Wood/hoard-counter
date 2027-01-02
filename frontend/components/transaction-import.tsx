@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "./occurrence-date";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileUp, Trash2, Undo2, X } from "lucide-react";
 import { OccurrenceDate } from "./occurrence-date";
@@ -971,17 +972,15 @@ export function TransactionImport({
                       </select>
                     </Field>
                     <Field label="From date">
-                      <input
-                        type="date"
+                      <DateInput
                         value={filters.start}
-                        onChange={(e) => filterBy("start", e.target.value)}
+                        onChange={(nextDate) => filterBy("start", nextDate)}
                       />
                     </Field>
                     <Field label="Through date">
-                      <input
-                        type="date"
+                      <DateInput
                         value={filters.end}
-                        onChange={(e) => filterBy("end", e.target.value)}
+                        onChange={(nextDate) => filterBy("end", nextDate)}
                       />
                     </Field>
                   </div>

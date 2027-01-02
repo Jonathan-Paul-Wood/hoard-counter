@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "./occurrence-date";
 import { useEffect, useState } from "react";
 import {
   compareAmounts,
@@ -924,17 +925,15 @@ export function Transactions({
         {advanced && (
           <div className="filter-grid">
             <Field label="From">
-              <input
-                type="date"
+              <DateInput
                 value={filters.start}
-                onChange={(e) => change("start", e.target.value)}
+                onChange={(nextDate) => change("start", nextDate)}
               />
             </Field>
             <Field label="Through">
-              <input
-                type="date"
+              <DateInput
                 value={filters.end}
-                onChange={(e) => change("end", e.target.value)}
+                onChange={(nextDate) => change("end", nextDate)}
               />
             </Field>
             <div className="field">
@@ -1084,12 +1083,11 @@ function CloseAccountDialog({
           in reports. Use Show archived in Accounts to find closed accounts.
         </p>
         <Field label="Closed on">
-          <input
-            type="date"
+          <DateInput
             required
             min={account.opening_date}
             value={closedOn}
-            onChange={(e) => setClosedOn(e.target.value)}
+            onChange={(nextDate) => setClosedOn(nextDate)}
           />
         </Field>
         <ErrorBox error={error} />
@@ -1577,19 +1575,17 @@ export function ResourceTable({
               </select>
             </Field>
             <Field label="From date">
-              <input
-                type="date"
+              <DateInput
                 value={valuationFilters.start}
                 max={valuationFilters.end || undefined}
-                onChange={(e) => filterValuations("start", e.target.value)}
+                onChange={(nextDate) => filterValuations("start", nextDate)}
               />
             </Field>
             <Field label="Through date">
-              <input
-                type="date"
+              <DateInput
                 value={valuationFilters.end}
                 min={valuationFilters.start || undefined}
-                onChange={(e) => filterValuations("end", e.target.value)}
+                onChange={(nextDate) => filterValuations("end", nextDate)}
               />
             </Field>
           </div>

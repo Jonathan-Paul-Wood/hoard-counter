@@ -12,6 +12,7 @@ import {
   CircleHelp,
   FileChartColumn,
   House,
+  Mountain,
   Landmark,
   LoaderCircle,
   LogOut,
@@ -46,8 +47,10 @@ import {
 import { Wishlist } from "./wishlist";
 import { Settings } from "./settings";
 import { DragonCaveArt, HoardMark, HoardCoinsIcon } from "./hoard-art";
+import { Vestible } from "./vestible";
 
 const nav = [
+  { id: "vestible", label: "Vestible", icon: Mountain },
   { id: "dashboard", label: "Overview", icon: House },
   { id: "accounts", label: "Accounts", icon: Landmark },
   { id: "transactions", label: "Transactions", icon: ArrowRightLeft },
@@ -77,7 +80,7 @@ export default function Workspace() {
   const [session, setSession] = useState<Session | null>(null);
   const [sessionError, setSessionError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState("dashboard");
+  const [view, setView] = useState("vestible");
   const [mobile, setMobile] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
@@ -125,7 +128,7 @@ export default function Workspace() {
   useEffect(() => {
     loadSession();
     const readHash = () => {
-      const id = window.location.hash.slice(1);
+      const id = window.location.hash.slice(1) || "vestible";
       if ([...nav.map((n) => n.id), "settings"].includes(id)) setView(id);
     };
     readHash();
@@ -203,6 +206,7 @@ export default function Workspace() {
   if (!session?.user)
     return <Auth session={session} onAuthenticated={loadSession} />;
   const pages: Record<string, React.ReactNode> = {
+    vestible: <Vestible />,
     dashboard: <Dashboard />,
     accounts: <Accounts />,
     transactions: <Transactions />,
@@ -237,7 +241,7 @@ export default function Workspace() {
         <aside className={`sidebar ${mobile ? "open" : ""}`}>
           <button
             className="brand-button"
-            onClick={() => navigate("dashboard")}
+            onClick={() => navigate("vestible")}
           >
             <Brand />
           </button>
@@ -481,6 +485,9 @@ function Auth({
             <Field label="Username">
               <input
                 required
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 autoComplete="username"
                 minLength={setup ? 3 : 1}
                 value={username}
@@ -500,6 +507,9 @@ function Auth({
                 <input
                   required
                   type={showPassword ? "text" : "password"}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   autoComplete={setup ? "new-password" : "current-password"}
                   minLength={setup ? 12 : 1}
                   value={password}

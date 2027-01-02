@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "./occurrence-date";
 import { useEffect, useState } from "react";
 import { Archive, ArchiveRestore, Check, Pencil, Star } from "lucide-react";
 import {
@@ -56,7 +57,7 @@ export function Wishlist() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const { data, loading, error } = useLoad<WishlistSummary>(
-    `/wishlist-summary?as_of=${asOf}`,
+    `/wishlist-summary?as_of=${asOf || today()}`,
     { items: [], as_of: asOf },
     version,
   );
@@ -145,12 +146,11 @@ export function Wishlist() {
             Show archived
           </label>
           <Field label="Savings as of">
-            <input
-              type="date"
+            <DateInput
               required
               value={asOf}
-              onChange={(e) => {
-                if (e.target.value) setAsOf(e.target.value);
+              onChange={(nextDate) => {
+                setAsOf(nextDate);
               }}
             />
           </Field>
@@ -171,7 +171,7 @@ export function Wishlist() {
         <Stat
           label="Remaining to save"
           value={money(decimalSum(items.map((w) => w.remaining)))}
-          hint={`As of ${prettyDate(asOf)}`}
+          hint={`As of ${prettyDate(asOf || today())}`}
         />
       </div>
       <Panel
@@ -483,21 +483,19 @@ function WishEditor({
               </select>
             </Field>
             <Field label="Start Date">
-              <input
+              <DateInput
                 required
-                type="date"
                 value={values.start_date}
                 max={values.end_date || undefined}
-                onChange={(e) => put("start_date", e.target.value)}
+                onChange={(nextDate) => put("start_date", nextDate)}
               />
             </Field>
             <Field label="Target Date">
-              <input
+              <DateInput
                 required
-                type="date"
                 min={values.start_date}
                 value={values.end_date}
-                onChange={(e) => put("end_date", e.target.value)}
+                onChange={(nextDate) => put("end_date", nextDate)}
               />
             </Field>
             <Field label="Repeat Every">

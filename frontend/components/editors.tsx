@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { OccurrenceDate } from "./occurrence-date";
+import { DateInput, OccurrenceDate } from "./occurrence-date";
 import {
   Plus,
   Trash2,
   Paperclip,
+  ClipboardPaste,
   FileText,
   Download,
   Play,
@@ -149,6 +150,13 @@ export function RecordEditor({
                     </option>
                   ))}
                 </select>
+              ) : f.type === "date" ? (
+                <DateInput
+                  required={f.required}
+                  min={f.min}
+                  value={values[f.name]}
+                  onChange={(date) => setField(f.name, date)}
+                />
               ) : f.type === "textarea" ? (
                 <textarea
                   maxLength={f.maxLength}
@@ -305,7 +313,9 @@ export function TransactionEditor({
   useEffect(() => {
     let active = true;
     async function load() {
-      const result = await api<any>(`/budget-summary?as_of=${values.date}`);
+      const result = await api<any>(
+        `/budget-summary?as_of=${values.date || today()}`,
+      );
       if (active) {
         setBudgets(result.items);
         setBudgetError("");
@@ -326,6 +336,47 @@ export function TransactionEditor({
   const [error, setError] = useState("");
   const [savedId, setSavedId] = useState<string | null>(null);
   const [selectedAttachment, setSelectedAttachment] = useState("");
+  const [readingClipboard, setReadingClipboard] = useState(false);
+  const [manualPaste, setManualPaste] = useState(false);
+  function attachFiles(incoming: File[]) {
+    if (!incoming.length) return;
+    setManualPaste(false);
+    setSelectedAttachment(`pending-${files.length}`);
+    setFiles((previous) => [
+      ...previous,
+      ...incoming.map((file) => ({ file, kind: "receipt" })),
+    ]);
+  }
+  const imageTypes = ["image/png", "image/jpeg", "image/webp"];
+  async function pasteImage() {
+    if (!navigator.clipboard?.read) {
+      setManualPaste(true);
+      return;
+    }
+    setReadingClipboard(true);
+    try {
+      const items = await navigator.clipboard.read();
+      const images: File[] = [];
+      for (const item of items) {
+        const type = imageTypes.find((type) => item.types.includes(type));
+        if (!type) continue;
+        const blob = await item.getType(type);
+        images.push(
+          new File(
+            [blob],
+            `clipboard-${Date.now()}-${images.length + 1}.${type.split("/")[1]}`,
+            { type },
+          ),
+        );
+      }
+      if (images.length) attachFiles(images);
+      else notify("Copy a PNG, JPEG or WebP image first.", "error");
+    } catch {
+      setManualPaste(true);
+    } finally {
+      setReadingClipboard(false);
+    }
+  }
   const previewFiles: PreviewFile[] = [
     ...attachments.map((a) => ({
       id: a.id,
@@ -396,7 +447,7 @@ export function TransactionEditor({
   const transactionCurrency = values.currency || source?.currency || "USD";
   const destinationCurrency =
     values.destination_currency || dest?.currency || "USD";
-  const currencies = (meta.currencies || []).map((c: any) =>
+  const currencies = (meta?.currencies || []).map((c: any) =>
     typeof c === "string" ? c : c.code,
   );
   const financialLocked =
@@ -434,6 +485,7 @@ export function TransactionEditor({
   );
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (readingClipboard) return;
     setBusy(true);
     setError("");
     try {
@@ -541,6 +593,20 @@ export function TransactionEditor({
       subtitle="A clear record of money moving from one place to another."
       onClose={onClose}
       wide
+      onPaste={(event) => {
+        if (busy || savedId || readingClipboard) return;
+        const images = Array.from(event.clipboardData.files).filter((file) =>
+          file.type.startsWith("image/"),
+        );
+        if (!images.length) return;
+        event.preventDefault();
+        const supported = images.filter((file) =>
+          imageTypes.includes(file.type),
+        );
+        if (supported.length !== images.length)
+          notify("Paste PNG, JPEG or WebP images only.", "error");
+        attachFiles(supported);
+      }}
     >
       <form onSubmit={submit}>
         <fieldset disabled={!!savedId || busy} className="plain-fieldset">
@@ -637,13 +703,12 @@ export function TransactionEditor({
               />
             </Field>
             <Field label="Date">
-              <input
+              <DateInput
                 required
-                type="date"
                 value={values.date}
                 disabled={financialLocked}
                 min={openingDate}
-                onChange={(e) => put("date", e.target.value)}
+                onChange={(nextDate) => put("date", nextDate)}
               />
             </Field>
             <Field
@@ -954,19 +1019,38 @@ export function TransactionEditor({
               type="file"
               accept="application/pdf,image/jpeg,image/png,image/webp"
               multiple
-              disabled={!!savedId}
+              disabled={!!savedId || busy}
               onChange={(e) => {
-                setFiles([
-                  ...files,
-                  ...Array.from(e.target.files || []).map((file) => ({
-                    file,
-                    kind: "receipt",
-                  })),
-                ]);
+                attachFiles(Array.from(e.target.files || []));
                 e.target.value = "";
               }}
             />
           </label>
+          <Button
+            type="button"
+            variant="secondary"
+            className="paste-image"
+            busy={readingClipboard}
+            disabled={busy || !!savedId || readingClipboard}
+            onClick={pasteImage}
+          >
+            <ClipboardPaste size={16} /> Paste image
+          </Button>
+          {manualPaste && !savedId && (
+            <div className="notice">
+              Automatic paste is unavailable. Press and hold below and choose
+              Paste, or use Ctrl+V or ⌘V.
+              <div
+                role="textbox"
+                aria-label="Paste an image here"
+                contentEditable
+                className="manual-paste"
+                onBeforeInput={(event) => event.preventDefault()}
+                onDrop={(event) => event.preventDefault()}
+                onPaste={(event) => event.preventDefault()}
+              />
+            </div>
+          )}
         </div>
         {savedId && (
           <p className="notice">
@@ -994,7 +1078,7 @@ export function TransactionEditor({
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" busy={busy}>
+          <Button type="submit" busy={busy} disabled={readingClipboard}>
             {savedId ? "Retry uploads" : "Save transaction"}
           </Button>
         </div>
@@ -1384,11 +1468,10 @@ export function ReconcileEditor({
             />
           </Field>
           <Field label="As of">
-            <input
+            <DateInput
               required
-              type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(nextDate) => setDate(nextDate)}
             />
           </Field>
         </div>

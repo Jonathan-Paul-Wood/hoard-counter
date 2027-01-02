@@ -3568,3 +3568,71 @@ th {
 .table-total-inline strong {
   font-size: 16px;
 }
+
+.vestible header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: clamp(22px, 4vh, 44px);
+}
+.vestible h1 {
+  text-align: right;
+  text-wrap: balance;
+  font:
+    400 clamp(22px, 3vw, 42px)/1.12 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+  color: var(--green-dark);
+  margin: 0;
+}
+.vestible header button {
+  flex-shrink: 0;
+}
+.vestible > svg {
+  display: block;
+  width: 100%;
+  max-width: 128vh;
+  margin: auto;
+  border-radius: var(--radius);
+}
+@media (max-width: 580px) {
+  .vestible header {
+    flex-wrap: wrap;
+  }
+  .vestible h1 {
+    width: 100%;
+    font-size: 28px;
+  }
+}
+.paste-image {
+  width: 100%;
+  margin-top: 8px;
+}
+.occurrence-calendar footer {
+  margin-top: 12px;
+  gap: 4px;
+}
+.occurrence-calendar footer button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.occurrence-calendar footer button:nth-child(2) {
+  margin-right: auto;
+}
+.occurrence-calendar footer button:last-child {
+  background: var(--green);
+  color: white;
+}
+.occurrence-calendar button:disabled {
+  opacity: 0.4;
+}
+
+.manual-paste {
+  min-height: 48px;
+  margin-top: 8px;
+  background: var(--surface);
+  border: 1px dashed var(--green);
+  border-radius: 6px;
+  font-size: 16px;
+}

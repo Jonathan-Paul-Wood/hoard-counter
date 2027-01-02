@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "./occurrence-date";
 import { HoardEggIcon } from "./hoard-art";
 import { NetWorthChart, PeriodChange, ReportSpending } from "./report-visuals";
 
@@ -338,7 +339,7 @@ export function Budgets() {
   }, []);
   const fields = useFields("budgets");
   const summary = useLoad<any>(
-    `/budget-summary?as_of=${asOf}`,
+    `/budget-summary?as_of=${asOf || today()}`,
     { items: [], total_budget: "0", total_actual: "0", total_allowance: "0" },
     version,
   );
@@ -390,13 +391,12 @@ export function Budgets() {
         subtitle="Each budget has its own allowance. Only linked expenses reduce it."
         action={
           <>
-            <input
+            <DateInput
               aria-label="Allowance date"
-              type="date"
               required
               value={asOf}
-              onChange={(e) => {
-                if (e.target.value) setAsOf(e.target.value);
+              onChange={(nextDate) => {
+                setAsOf(nextDate);
               }}
             />
             <Button
@@ -425,7 +425,7 @@ export function Budgets() {
         <Stat
           label="Allowance"
           value={money(summary.data.total_allowance)}
-          hint={`As of ${prettyDate(asOf)}`}
+          hint={`As of ${prettyDate(asOf || today())}`}
         />
       </div>
       <Panel
@@ -706,14 +706,13 @@ function BudgetProjection({
     >
       <form className="budget-projection-form" onSubmit={calculate}>
         <Field label="Future date">
-          <input
-            type="date"
+          <DateInput
             required
             disabled={busy}
             min={minDate}
             value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
+            onChange={(nextDate) => {
+              setDate(nextDate);
               setResult(null);
             }}
           />
@@ -1219,12 +1218,11 @@ export function Investments() {
               <div className="panel-body">
                 <div className="projection-date">
                   <Field label="Project through">
-                    <input
-                      type="date"
+                    <DateInput
                       required
                       min={today()}
                       value={date}
-                      onChange={(e) => setDate(e.target.value)}
+                      onChange={(nextDate) => setDate(nextDate)}
                     />
                   </Field>
                   <p className="muted">
@@ -1368,14 +1366,13 @@ export function Investments() {
                             : "Date"
                         }
                       >
-                        <input
+                        <DateInput
                           aria-label={
                             f.frequency && f.frequency !== "once"
                               ? "Flow start date"
                               : "Flow date"
                           }
                           required
-                          type="date"
                           min={
                             !f.frequency || f.frequency === "once"
                               ? tomorrow()
@@ -1383,8 +1380,8 @@ export function Investments() {
                           }
                           max={date}
                           value={f.date}
-                          onChange={(e) =>
-                            updateFlow(i, { date: e.target.value })
+                          onChange={(nextDate) =>
+                            updateFlow(i, { date: nextDate })
                           }
                         />
                       </Field>
@@ -1393,14 +1390,13 @@ export function Investments() {
                           label="End date"
                           hint="Includes this date; projection stops at your chosen horizon."
                         >
-                          <input
+                          <DateInput
                             aria-label="Flow end date"
                             required
-                            type="date"
                             min={f.date}
                             value={f.end_date || ""}
-                            onChange={(e) =>
-                              updateFlow(i, { end_date: e.target.value })
+                            onChange={(nextDate) =>
+                              updateFlow(i, { end_date: nextDate })
                             }
                           />
                         </Field>
@@ -1854,23 +1850,21 @@ export function Reports() {
               </select>
             </Field>
             <Field label="From">
-              <input
-                type="date"
+              <DateInput
                 required
                 value={filters.start}
-                onChange={(e) => {
-                  change("start", e.target.value);
+                onChange={(nextDate) => {
+                  change("start", nextDate);
                   setPeriod("custom");
                 }}
               />
             </Field>
             <Field label="Through">
-              <input
-                type="date"
+              <DateInput
                 required
                 value={filters.end}
-                onChange={(e) => {
-                  change("end", e.target.value);
+                onChange={(nextDate) => {
+                  change("end", nextDate);
                   setPeriod("custom");
                 }}
               />
@@ -1966,7 +1960,9 @@ export function Reports() {
                 value={money(report.data.summary?.income)}
                 hint={
                   <PeriodChange
-                    value={report.data.comparison?.summary.income.percent_change}
+                    value={
+                      report.data.comparison?.summary.income.percent_change
+                    }
                     previous={report.data.comparison?.summary.income.previous}
                   />
                 }

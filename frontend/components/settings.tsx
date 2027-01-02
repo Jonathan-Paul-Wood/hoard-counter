@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "./occurrence-date";
 import { useState } from "react";
 import {
   Archive,
@@ -558,17 +559,15 @@ function Audit() {
     >
       <div className="filter-grid">
         <Field label="From">
-          <input
-            type="date"
+          <DateInput
             value={filters.start}
-            onChange={(e) => change("start", e.target.value)}
+            onChange={(nextDate) => change("start", nextDate)}
           />
         </Field>
         <Field label="Through">
-          <input
-            type="date"
+          <DateInput
             value={filters.end}
-            onChange={(e) => change("end", e.target.value)}
+            onChange={(nextDate) => change("end", nextDate)}
           />
         </Field>
         <Field label="Order">
